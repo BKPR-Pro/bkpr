@@ -96,8 +96,8 @@ func isLiability(account string) bool {
 }
 
 // liabilityFamily is the physical account a liability leaf belongs to: Liabilities: plus its first
-// segment, so a purpose-split child (Liabilities:RBC Mastercard:Consulting) rolls up under the same
-// row as its bare parent (Liabilities:RBC Mastercard), however many segments the split itself carries.
+// segment, so a purpose-split child (Liabilities:Card:Consulting) rolls up under the same
+// row as its bare parent (Liabilities:Card), however many segments the split itself carries.
 func liabilityFamily(account string) string {
 	rest := strings.TrimPrefix(account, "Liabilities:")
 	if rest == account {

@@ -52,26 +52,26 @@ func TestAConnectorStoresTheTokenEnvNotTheToken(t *testing.T) {
 func TestConnectorRoundTripsCredentialReferences(t *testing.T) {
 	log := newLog()
 	c := books.Connector{
-		Name: "rbc", Kind: "rbc", URL: "https://www.rbcroyalbank.com/", TokenEnv: "BK_RBC_SESSION",
-		Account: "Assets:Bank:RBC", Currency: "CAD",
+		Name: "acme", Kind: "acme", URL: "https://www.acme.example.com/", TokenEnv: "BK_ACME_SESSION",
+		Account: "Assets:Bank:Acme", Currency: "CAD",
 		SecretCmd: "op read {}",
 		Credentials: map[string]string{
-			"username": "op://Private/RBC/username",
-			"password": "op://Private/RBC/password",
+			"username": "op://Private/Acme/username",
+			"password": "op://Private/Acme/password",
 		},
 	}
 	if err := books.RegisterConnector(log, "human", c); err != nil {
 		t.Fatalf("RegisterConnector: %v", err)
 	}
 
-	got, ok, err := books.ConnectorByName(log, "rbc")
+	got, ok, err := books.ConnectorByName(log, "acme")
 	if err != nil || !ok {
 		t.Fatalf("ConnectorByName: ok=%v err=%v", ok, err)
 	}
 	if got.SecretCmd != "op read {}" {
 		t.Errorf("secret-cmd = %q, want the stored one", got.SecretCmd)
 	}
-	if got.Credentials["password"] != "op://Private/RBC/password" {
+	if got.Credentials["password"] != "op://Private/Acme/password" {
 		t.Errorf("credential reference lost: %v", got.Credentials)
 	}
 }
@@ -80,9 +80,9 @@ func TestConnectorRoundTripsCredentialReferences(t *testing.T) {
 func TestConnectorStoresCredentialReferencesNotSecrets(t *testing.T) {
 	log := newLog()
 	c := books.Connector{
-		Name: "rbc", Kind: "rbc", URL: "https://www.rbcroyalbank.com/", TokenEnv: "BK_RBC_SESSION",
-		Account: "Assets:Bank:RBC", Currency: "CAD",
-		Credentials: map[string]string{"password": "op://Private/RBC/password"},
+		Name: "acme", Kind: "acme", URL: "https://www.acme.example.com/", TokenEnv: "BK_ACME_SESSION",
+		Account: "Assets:Bank:Acme", Currency: "CAD",
+		Credentials: map[string]string{"password": "op://Private/Acme/password"},
 	}
 	books.RegisterConnector(log, "human", c)
 
@@ -91,7 +91,7 @@ func TestConnectorStoresCredentialReferencesNotSecrets(t *testing.T) {
 		if e.Collection != "connector" {
 			continue
 		}
-		if !strings.Contains(string(e.Data), "op://Private/RBC/password") {
+		if !strings.Contains(string(e.Data), "op://Private/Acme/password") {
 			t.Errorf("the credential reference should be stored: %s", e.Data)
 		}
 	}

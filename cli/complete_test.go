@@ -55,9 +55,9 @@ func TestCompleteRulesSubcommands(t *testing.T) {
 }
 
 func TestCompleteConnectorNamesForImport(t *testing.T) {
-	conns := func() []string { return []string{"rent", "rbc-chq"} }
+	conns := func() []string { return []string{"rent", "acme-chq"} }
 	got, dir := completeArgs([]string{"import", ""}, conns)
-	if !has(got, "rent") || !has(got, "rbc-chq") {
+	if !has(got, "rent") || !has(got, "acme-chq") {
 		t.Errorf("import should complete connector names; got %v", got)
 	}
 	if dir != compDefault {

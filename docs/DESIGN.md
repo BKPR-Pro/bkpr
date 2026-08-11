@@ -321,8 +321,8 @@ bkpr connectors rm <name>
 ```
 
 - `<name>` is yours to choose and is how every other command refers to it: `bkpr export rent`.
-- `-kind` names the adapter that speaks the system's protocol: `rentapp` (export), or a bank
-  (`rbc`, `simplii`, `pcfinancial`).
+- `-kind` names the adapter that speaks the system's protocol: `rentapp` (export), or any
+  browser-script connector (a `<kind>.js` script you install).
 - `-url` is the system's base URL.
 - `-token-env` names the **environment variable** that holds the bearer token, or (for a bank) the
   key under which its saved browser session is stored. The credential itself is never stored: the
@@ -355,25 +355,27 @@ bkpr export rent -confirm   # records each rent deposit against its lease
 It is export-only: importing from it is refused, because the rent money already arrives on the
 bank statement and importing the rent app's own copy would double-count it.
 
-#### Bank connectors (`-kind rbc`, `simplii`, `pcfinancial`)
+#### Browser-script connectors (`-kind <name>`)
 
-A bank connector (for the Canadian banks that expose no free transaction API) drives a
-headless-browser **Playwright** script to read the account: Go runs the per-institution script with
-the connector's details in the environment, and the script prints the lines as JSON, which Go
-normalizes and fingerprints like a CSV. The automation lives in Node so the Go binary stays
-stdlib-only.
+Some systems expose no free transaction API, so a connector reads them by driving a browser
+instead. `-kind <name>` points at a `<name>.js` browser script you install in your scripts dir
+(`BKPR_SCRIPTS_DIR`, default under the user config dir): Go runs it with Node, passes the
+connector's details as `BK_IMPORT_*` environment variables and any credentials on stdin, and the
+script prints the account's lines as JSON, which Go normalizes and fingerprints like a CSV. The
+automation lives in Node so the Go binary stays stdlib-only.
 
 The credential is a saved browser **session**, never a stored password: the person signs in
 themselves the first time (and whenever it expires) in a headed browser, and bkpr keeps only the
 session that results, reused headless after. Sign-in is folded into `import` and self-heals: a live
 session imports silently; an expired one re-opens the browser when a person is present, or fails
 fast with a "sign in again" hint when one is not, so an agent is never left staring at a browser it
-cannot answer. `TokenEnv` keys the session, so accounts on one login (every RBC account) share it.
-The shared session-and-sign-in logic is one harness; each institution script is just its selectors,
-and pinning those to the real site is all that remains per bank.
+cannot answer. `TokenEnv` keys the session, so accounts that share one login share it. The shared
+session-and-sign-in logic is one harness; each script is just its selectors, and pinning those to
+the real site is all that remains per connector. `-account-path` names an account that has no
+stable URL of its own.
 
 For an unattended refresh, credentials can be referenced instead of typed: `-cred
-username=op://Private/RBC/username` names where a login field lives, and `-secret-cmd` (default
+username=op://Private/Acme/username` names where a login field lives, and `-secret-cmd` (default
 `op read {}`) is the command that resolves the reference, so 1Password works out of the box and any
 store with a CLI plugs in by naming its command. References are safe to commit; the secret is
 fetched only at sign-in and never written down.
@@ -660,7 +662,7 @@ from a payment out to the world.
 
 ### Splitting one card by purpose
 
-One physical card can be split by purpose in the books: a single PC Mastercard whose debt is filed by
+One physical card can be split by purpose in the books: a single rewards Mastercard whose debt is filed by
 property and business line (`123 Example Street`, `45 Sample Avenue`, `Consulting`). But a connector reconciles one
 account to one bank balance, and a rule that only names the category assigns the offset (the expense)
 while the **card leg** stays on the single account the connector registered on. So every charge lumps
@@ -670,20 +672,20 @@ onto one card account, and the purpose split is lost.
 that names the category:
 
 ```sh
-bkpr rules set "acme hardware" -category "Expenses:Real Estate:Materials:123 Example Street" -source "Liabilities:PC Mastercard:123 Example Street"
+bkpr rules set "acme hardware" -category "Expenses:Real Estate:Materials:123 Example Street" -source "Liabilities:Rewards Mastercard:123 Example Street"
 ```
 
-Register the connector on the **parent** `Liabilities:PC Mastercard`, add one rule per purpose, and each
+Register the connector on the **parent** `Liabilities:Rewards Mastercard`, add one rule per purpose, and each
 matching charge self-routes: the offset to its expense, the card leg to its purpose child. A one-off
 that no pattern would catch takes the same flag on `categorize`, alongside the category or split it is
 correcting:
 
 ```sh
-bkpr categorize 0d76f1f1 -category "Expenses:...:Consulting" -source "Liabilities:PC Mastercard:Consulting"
+bkpr categorize 0d76f1f1 -category "Expenses:...:Consulting" -source "Liabilities:Rewards Mastercard:Consulting"
 ```
 
 Reconcile is what makes this hold. A parent rolls its subtree up: the connector records one bank balance
-on `Liabilities:PC Mastercard`, its children carry the purpose slices, and reconcile sums the whole
+on `Liabilities:Rewards Mastercard`, its children carry the purpose slices, and reconcile sums the whole
 subtree against that one figure. So a card split five ways still ties to the penny, and the debt stays
 broken out by what it is for. Routing to an account that sits under nothing you hold **warns** rather
 than refuses, since only a child of the reconciling parent rolls up to it.
@@ -883,7 +885,7 @@ Follow the nearest existing example; each capability has exactly one.
 - **A new input.** The input port is `Source func() ([]model.Transaction, error)` in the CLI: every
   input is one, and `importFrom` runs it and hands the lines to `books.Import`, deduped by
   fingerprint. The adapters that yield those lines live in `lib/adapters/source`, a file reader
-  (`ReadCSV`, `ReadLedger`) or a bank (`ReadBank`), each fingerprinting with `source.Identify`. A new
+  (`ReadCSV`, `ReadLedger`) or a browser script (`ReadScript`), each fingerprinting with `source.Identify`. A new
   input is a reader plus a `sourceFor`/`fetcherFor` case that binds it into a `Source`; the core
   never reaches the network, only an adapter does.
 - **A new authored fact.** Rules, sources, policies, and account metadata are all the same shape: a
@@ -900,16 +902,16 @@ test-first, and the git hooks run `gofmt`, `go vet`, the tests, and markdownlint
 
 In order:
 
-1. **Pin each bank's selectors.** The browser import itself is built: `import <connector>` drives a
-   Playwright harness that reuses a saved browser session, signs in again in a headed browser when it
-   has expired, saves the fresh session, and prints the account's lines as the JSON the importer
-   expects (`BK_IMPORT_*` in, `[{date, description, amount}]` out). The credential is that session,
-   never a stored password: the person enters their password and 2FA in the browser themselves, and
-   only the session is kept, reused headless after, keyed by `Connector.TokenEnv` so accounts on one
-   login share it. What remains per bank is the three selectors that differ by site, `isLoginWall`,
-   `signIn`, `readRows`, marked `TODO` in each of `scripts/rbc.js`, `simplii.js`, `pcfinancial.js`;
-   `npx playwright codegen <bank url>` records them. Start with RBC: one login reaches all five of its
-   accounts. Until a bank's selectors are pinned, a CSV export is the way in.
+1. **Pin each connector's selectors.** The browser import itself is built: `import <connector>` drives
+   a harness that reuses a saved browser session, signs in again in a headed browser when it has
+   expired, saves the fresh session, and prints the account's lines as the JSON the importer expects
+   (`BK_IMPORT_*` in, `[{date, description, amount}]` out). The credential is that session, never a
+   stored password: the person enters their password and 2FA in the browser themselves, and only the
+   session is kept, reused headless after, keyed by `Connector.TokenEnv` so accounts on one login
+   share it. What remains per connector is the three selectors that differ by site, `isLoginWall`,
+   `signIn`, `readRows`. The per-connector browser scripts live in a separate private connectors repo
+   and install into your scripts dir (`BKPR_SCRIPTS_DIR`), each `<name>.js` pinning those selectors to
+   its own site. Until a connector's selectors are pinned, a CSV export is the way in.
 
 Around the engine, the product is a **web layer** that wraps it, and it owns two things this tool
 deliberately does not: the **human surface**, so a person never sees a fingerprint (chat over the

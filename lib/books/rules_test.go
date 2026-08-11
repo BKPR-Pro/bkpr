@@ -88,7 +88,7 @@ func TestARulesTaxSurvivesTheLog(t *testing.T) {
 // authored in a past session still gates on the category and the date on every later read.
 func TestARulesTaxScopeSurvivesTheLog(t *testing.T) {
 	log := newLog()
-	r := rule("kent", "Expenses:Real Estate:Materials:9 Birch Street")
+	r := rule("acme", "Expenses:Real Estate:Materials:9 Birch Street")
 	r.TaxRate, r.TaxAccount = "15%", "Expenses:Real Estate:HST:ITC:$1"
 	r.TaxCategory, r.TaxFrom = `Materials:([^:]+)`, "2026-01-01"
 	loaded(t, log, r)

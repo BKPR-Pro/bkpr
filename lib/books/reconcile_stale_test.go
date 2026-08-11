@@ -16,13 +16,13 @@ func TestReconcileMarksAnAnchorTheBooksHaveMovedPast(t *testing.T) {
 
 	// The chequing is imported and anchored on the 20th -- the current cycle.
 	importOne(t, log, lineIn("chq", "Assets:Bank:Chequing", 1, 10000, "DEPOSIT"))
-	if err := books.AssertBalance(log, "rbc", "Assets:Bank:Chequing", on(20), cad(10000)); err != nil {
+	if err := books.AssertBalance(log, "acme", "Assets:Bank:Chequing", on(20), cad(10000)); err != nil {
 		t.Fatalf("AssertBalance chequing: %v", err)
 	}
 
 	// The card was last measured on the 5th and never again, while the book kept moving.
 	importOne(t, log, lineIn("card", "Liabilities:Card", 3, -2500, "CHARGE"))
-	if err := books.AssertBalance(log, "rbc", "Liabilities:Card", on(5), cad(-2500)); err != nil {
+	if err := books.AssertBalance(log, "acme", "Liabilities:Card", on(5), cad(-2500)); err != nil {
 		t.Fatalf("AssertBalance card: %v", err)
 	}
 
@@ -48,13 +48,13 @@ func TestReconcileAllowsOrdinaryDriftWithinACycle(t *testing.T) {
 	log := newLog()
 
 	importOne(t, log, lineIn("chq", "Assets:Bank:Chequing", 1, 10000, "DEPOSIT"))
-	if err := books.AssertBalance(log, "rbc", "Assets:Bank:Chequing", on(20), cad(10000)); err != nil {
+	if err := books.AssertBalance(log, "acme", "Assets:Bank:Chequing", on(20), cad(10000)); err != nil {
 		t.Fatalf("AssertBalance chequing: %v", err)
 	}
 
 	// Measured the day before the chequing, in the same cycle.
 	importOne(t, log, lineIn("card", "Liabilities:Card", 3, -2500, "CHARGE"))
-	if err := books.AssertBalance(log, "rbc", "Liabilities:Card", on(19), cad(-2500)); err != nil {
+	if err := books.AssertBalance(log, "acme", "Liabilities:Card", on(19), cad(-2500)); err != nil {
 		t.Fatalf("AssertBalance card: %v", err)
 	}
 
@@ -72,7 +72,7 @@ func TestReconcileAllowsOrdinaryDriftWithinACycle(t *testing.T) {
 func TestRetiringAnAccountDropsItFromReconcile(t *testing.T) {
 	log := newLog()
 	importOne(t, log, lineIn("card", "Liabilities:Card:Slice", 3, -2500, "CHARGE"))
-	if err := books.AssertBalance(log, "rbc", "Liabilities:Card:Slice", on(5), cad(-2500)); err != nil {
+	if err := books.AssertBalance(log, "acme", "Liabilities:Card:Slice", on(5), cad(-2500)); err != nil {
 		t.Fatalf("AssertBalance: %v", err)
 	}
 	if reconcileOne(t, log, "Liabilities:Card:Slice").Account == "" {
@@ -100,12 +100,12 @@ func TestRetiringAnAccountDropsItFromReconcile(t *testing.T) {
 func TestABalanceAfterRetiringReanchorsTheAccount(t *testing.T) {
 	log := newLog()
 	importOne(t, log, lineIn("card", "Liabilities:Card:Slice", 3, -2500, "CHARGE"))
-	books.AssertBalance(log, "rbc", "Liabilities:Card:Slice", on(5), cad(-2500))
+	books.AssertBalance(log, "acme", "Liabilities:Card:Slice", on(5), cad(-2500))
 	if err := books.RetireBalance(log, "human", "Liabilities:Card:Slice"); err != nil {
 		t.Fatalf("RetireBalance: %v", err)
 	}
 
-	if err := books.AssertBalance(log, "rbc", "Liabilities:Card:Slice", on(20), cad(-9999)); err != nil {
+	if err := books.AssertBalance(log, "acme", "Liabilities:Card:Slice", on(20), cad(-9999)); err != nil {
 		t.Fatalf("AssertBalance after retiring: %v", err)
 	}
 
@@ -131,9 +131,9 @@ func TestABalanceAfterRetiringReanchorsTheAccount(t *testing.T) {
 func TestReconcileReportsTheWindowItActuallyChecks(t *testing.T) {
 	log := newLog()
 	importOne(t, log, lineIn("a", "Assets:Bank:Chequing", 1, 10000, "DEPOSIT"))
-	books.AssertBalance(log, "rbc", "Assets:Bank:Chequing", on(5), cad(50000))
+	books.AssertBalance(log, "acme", "Assets:Bank:Chequing", on(5), cad(50000))
 	importOne(t, log, lineIn("b", "Assets:Bank:Chequing", 10, -3000, "WITHDRAW"))
-	if err := books.AssertBalance(log, "rbc", "Assets:Bank:Chequing", on(12), cad(47000)); err != nil {
+	if err := books.AssertBalance(log, "acme", "Assets:Bank:Chequing", on(12), cad(47000)); err != nil {
 		t.Fatalf("AssertBalance: %v", err)
 	}
 
@@ -150,11 +150,11 @@ func TestReconcileReportsTheWindowItActuallyChecks(t *testing.T) {
 // An account carrying a single assertion has never been checked at all: that one figure defined its
 // opening balance, so it agrees by construction and would agree whatever the account held. It reports
 // exactly like an account measured twice and found correct, which is the confusion worth ending -- the
-// PC Mastercard sat that way while it was 6,032.21 short of its statement.
+// Acme Card sat that way while it was 6,032.21 short of its statement.
 func TestReconcileMarksAnAccountThatOnlyAnchored(t *testing.T) {
 	log := newLog()
 	importOne(t, log, lineIn("a", "Liabilities:Card", 3, -2500, "CHARGE"))
-	if err := books.AssertBalance(log, "rbc", "Liabilities:Card", on(5), cad(-9999)); err != nil {
+	if err := books.AssertBalance(log, "acme", "Liabilities:Card", on(5), cad(-9999)); err != nil {
 		t.Fatalf("AssertBalance: %v", err)
 	}
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/BKPR-Pro/bkpr/lib/books"
@@ -9,6 +10,10 @@ import (
 func conn(name, kind, tokenEnv string) books.Connector {
 	return books.Connector{Name: name, Kind: kind, TokenEnv: tokenEnv}
 }
+
+// testScriptsDir points at the fake browser scripts under testdata, so SupportsScript recognizes the
+// neutral kinds (acme, demo, acmecard) without any Node.
+func testScriptsDir() string { return filepath.Join("testdata", "scripts") }
 
 func connNames(cs []books.Connector) []string {
 	out := make([]string, len(cs))
@@ -23,15 +28,15 @@ func connNames(cs []books.Connector) []string {
 // groups and their members first appear -- a stable reordering, never a sort.
 func TestOrderConnectorsByLoginClustersSharedLogins(t *testing.T) {
 	in := []books.Connector{
-		conn("rbc-chequing", "rbc", "BK_RBC_SESSION"),
-		conn("simplii-chequing", "simplii", "BK_SIMPLII_SESSION"),
-		conn("rbc-visa", "rbc", "BK_RBC_SESSION"),
-		conn("pcf-mastercard", "pcfinancial", "BK_PCF_SESSION"),
-		conn("simplii-loc", "simplii", "BK_SIMPLII_SESSION"),
-		conn("rbc-loc", "rbc", "BK_RBC_SESSION"),
+		conn("acme-chequing", "acme", "BK_ACME_SESSION"),
+		conn("demo-chequing", "demo", "BK_DEMO_SESSION"),
+		conn("acme-visa", "acme", "BK_ACME_SESSION"),
+		conn("acmecard-mc", "acmecard", "BK_ACMECARD_SESSION"),
+		conn("demo-loc", "demo", "BK_DEMO_SESSION"),
+		conn("acme-loc", "acme", "BK_ACME_SESSION"),
 	}
 	got := connNames(orderConnectorsByLogin(in))
-	want := []string{"rbc-chequing", "rbc-visa", "rbc-loc", "simplii-chequing", "simplii-loc", "pcf-mastercard"}
+	want := []string{"acme-chequing", "acme-visa", "acme-loc", "demo-chequing", "demo-loc", "acmecard-mc"}
 	if len(got) != len(want) {
 		t.Fatalf("got %d connectors, want %d: %v", len(got), len(want), got)
 	}
@@ -46,13 +51,13 @@ func TestOrderConnectorsByLoginClustersSharedLogins(t *testing.T) {
 // aside and named, not half-run.
 func TestImportableConnectorsSkipsExportOnly(t *testing.T) {
 	in := []books.Connector{
-		conn("rbc-chequing", "rbc", "BK_RBC_SESSION"),
+		conn("acme-chequing", "acme", "BK_ACME_SESSION"),
 		conn("rent", "rentapp", "BK_RENT"),
-		conn("pcf-mastercard", "pcfinancial", "BK_PCF_SESSION"),
+		conn("acmecard-mc", "acmecard", "BK_ACMECARD_SESSION"),
 	}
-	importable, skipped := importableConnectors(in)
-	if got := connNames(importable); len(got) != 2 || got[0] != "rbc-chequing" || got[1] != "pcf-mastercard" {
-		t.Errorf("importable = %v, want [rbc-chequing pcf-mastercard]", got)
+	importable, skipped := importableConnectors(in, testScriptsDir())
+	if got := connNames(importable); len(got) != 2 || got[0] != "acme-chequing" || got[1] != "acmecard-mc" {
+		t.Errorf("importable = %v, want [acme-chequing acmecard-mc]", got)
 	}
 	if got := connNames(skipped); len(got) != 1 || got[0] != "rent" {
 		t.Errorf("skipped = %v, want [rent]", got)
@@ -63,9 +68,9 @@ func TestImportableConnectorsSkipsExportOnly(t *testing.T) {
 // run, and the failures are reported by name.
 func TestImportEachConnectorContinuesOnError(t *testing.T) {
 	ordered := []books.Connector{
-		conn("a", "rbc", "S1"),
-		conn("b", "rbc", "S1"),
-		conn("c", "simplii", "S2"),
+		conn("a", "acme", "S1"),
+		conn("b", "acme", "S1"),
+		conn("c", "demo", "S2"),
 	}
 	var ran []string
 	run := func(c books.Connector, o fetchOpts) error {
@@ -89,10 +94,10 @@ func TestImportEachConnectorContinuesOnError(t *testing.T) {
 // shared login's accounts together.
 func TestImportEachConnectorRelogsInOncePerLogin(t *testing.T) {
 	ordered := []books.Connector{
-		conn("rbc-1", "rbc", "S1"),
-		conn("rbc-2", "rbc", "S1"),
-		conn("simplii-1", "simplii", "S2"),
-		conn("simplii-2", "simplii", "S2"),
+		conn("acme-1", "acme", "S1"),
+		conn("acme-2", "acme", "S1"),
+		conn("demo-1", "demo", "S2"),
+		conn("demo-2", "demo", "S2"),
 	}
 	relogin := map[string]bool{}
 	run := func(c books.Connector, o fetchOpts) error {
@@ -100,7 +105,7 @@ func TestImportEachConnectorRelogsInOncePerLogin(t *testing.T) {
 		return nil
 	}
 	importEachConnector(ordered, fetchOpts{relogin: true}, run)
-	want := map[string]bool{"rbc-1": true, "rbc-2": false, "simplii-1": true, "simplii-2": false}
+	want := map[string]bool{"acme-1": true, "acme-2": false, "demo-1": true, "demo-2": false}
 	for name, w := range want {
 		if relogin[name] != w {
 			t.Errorf("%s relogin = %v, want %v", name, relogin[name], w)

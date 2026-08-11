@@ -22,7 +22,7 @@ func TestReconcileBalanceSignsByAccountType(t *testing.T) {
 	if got := reconcileBalance("Assets:Consulting:Chequing", amt(t, "19102.98")); got.String() != "19102.98 CAD" {
 		t.Errorf("asset balance = %s, want unchanged 19102.98 CAD", got)
 	}
-	if got := reconcileBalance("Liabilities:Consulting:RBC LOC", amt(t, "5000.00")); got.String() != "-5000.00 CAD" {
+	if got := reconcileBalance("Liabilities:Consulting:Acme LOC", amt(t, "5000.00")); got.String() != "-5000.00 CAD" {
 		t.Errorf("liability balance = %s, want negated -5000.00 CAD", got)
 	}
 	// The bare top-level account is treated by its type too.

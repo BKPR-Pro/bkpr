@@ -52,15 +52,15 @@ func TestARuleNamesThePayeeAndTheAccountToPostTo(t *testing.T) {
 // one registered account self-routes each matching charge to its purpose child. Routing changes only
 // where the elided leg lands, never how much, so the categorized side still balances the whole line.
 func TestARuleRoutesTheSourceLegToASubAccount(t *testing.T) {
-	e := engine(t, rules.Rule{Match: `kent`, Category: "Expenses:Materials:9 Birch Street", Source: "Liabilities:PC Mastercard:9 Birch Street"})
+	e := engine(t, rules.Rule{Match: `acme`, Category: "Expenses:Materials:9 Birch Street", Source: "Liabilities:Rewards Mastercard:9 Birch Street"})
 
-	line := tx("KENT BUILDING SUPPLIES")
+	line := tx("ACME BUILDING SUPPLIES")
 	got := e.Apply(line)
 
-	if got.Source != "Liabilities:PC Mastercard:9 Birch Street" {
+	if got.Source != "Liabilities:Rewards Mastercard:9 Birch Street" {
 		t.Errorf("Source = %q, want the routed sub-account", got.Source)
 	}
-	if got.SourceAccount(line) != "Liabilities:PC Mastercard:9 Birch Street" {
+	if got.SourceAccount(line) != "Liabilities:Rewards Mastercard:9 Birch Street" {
 		t.Errorf("SourceAccount = %q, want the routed leg to land on the child", got.SourceAccount(line))
 	}
 	if !got.Balances(line) {
@@ -72,16 +72,16 @@ func TestARuleRoutesTheSourceLegToASubAccount(t *testing.T) {
 // broader rule still names the payee it left empty.
 func TestSourceIsFirstWinsPerField(t *testing.T) {
 	e := engine(t,
-		rules.Rule{Match: `kent`, Category: "Expenses:Materials:9 Birch Street", Source: "Liabilities:PC Mastercard:9 Birch Street"},
-		rules.Rule{Match: `building`, Source: "Liabilities:PC Mastercard:Wrong", Payee: "Kent Building Supplies"},
+		rules.Rule{Match: `acme`, Category: "Expenses:Materials:9 Birch Street", Source: "Liabilities:Rewards Mastercard:9 Birch Street"},
+		rules.Rule{Match: `building`, Source: "Liabilities:Rewards Mastercard:Wrong", Payee: "Acme Building Supplies"},
 	)
 
-	got := e.Apply(tx("KENT BUILDING SUPPLIES"))
+	got := e.Apply(tx("ACME BUILDING SUPPLIES"))
 
-	if got.Source != "Liabilities:PC Mastercard:9 Birch Street" {
+	if got.Source != "Liabilities:Rewards Mastercard:9 Birch Street" {
 		t.Errorf("Source = %q, want the earlier rule's route", got.Source)
 	}
-	if got.Payee != "Kent Building Supplies" {
+	if got.Payee != "Acme Building Supplies" {
 		t.Errorf("payee = %q, want the later rule to fill the gap", got.Payee)
 	}
 }
@@ -250,18 +250,18 @@ func datedTaxable(description string, units int64, date string) model.Transactio
 // to the categories it names; a category outside it stays gross.
 func TestTaxCategoryScopesTheSplitToMatchingCategories(t *testing.T) {
 	claimable := engine(t, rules.Rule{
-		Match: `kent`, Category: "Expenses:Real Estate:Materials:9 Birch Street",
+		Match: `acme`, Category: "Expenses:Real Estate:Materials:9 Birch Street",
 		TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxCategory: `9 birch street`,
 	})
-	if got := claimable.Apply(taxable("KENT BUILDING SUPPLIES", -11500)); len(got.Postings) != 2 {
+	if got := claimable.Apply(taxable("ACME BUILDING SUPPLIES", -11500)); len(got.Postings) != 2 {
 		t.Errorf("a matching category should split, got %+v", got.Postings)
 	}
 
 	gross := engine(t, rules.Rule{
-		Match: `kent`, Category: "Expenses:Real Estate:Materials:22 Cedar Street",
+		Match: `acme`, Category: "Expenses:Real Estate:Materials:22 Cedar Street",
 		TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxCategory: `9 birch street`,
 	})
-	got := gross.Apply(taxable("KENT BUILDING SUPPLIES", -11500))
+	got := gross.Apply(taxable("ACME BUILDING SUPPLIES", -11500))
 	if len(got.Postings) != 1 {
 		t.Fatalf("a category outside the scope must stay gross, got %+v", got.Postings)
 	}
@@ -274,11 +274,11 @@ func TestTaxCategoryScopesTheSplitToMatchingCategories(t *testing.T) {
 // name the category and the earlier rule's tax still scopes against it.
 func TestTaxCategoryGatesOnTheResolvedCategory(t *testing.T) {
 	e := engine(t,
-		rules.Rule{Match: `kent`, TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxCategory: `9 birch street`},
+		rules.Rule{Match: `acme`, TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxCategory: `9 birch street`},
 		rules.Rule{Match: `building`, Category: "Expenses:Real Estate:Materials:9 Birch Street"},
 	)
 
-	got := e.Apply(taxable("KENT BUILDING SUPPLIES", -11500))
+	got := e.Apply(taxable("ACME BUILDING SUPPLIES", -11500))
 
 	if len(got.Postings) != 2 {
 		t.Fatalf("the later rule's category is in scope, so the tax should split: %+v", got.Postings)
@@ -289,15 +289,15 @@ func TestTaxCategoryGatesOnTheResolvedCategory(t *testing.T) {
 }
 
 // One rule can serve every property when the tax account is derived from the category: TaxCategory's
-// capture groups expand into TaxAccount, so the KENT charge categorized to a property extracts to
+// capture groups expand into TaxAccount, so the ACME charge categorized to a property extracts to
 // that property's own tax account.
 func TestTaxAccountExpandsTaxCategoryCaptures(t *testing.T) {
 	e := engine(t, rules.Rule{
-		Match: `kent`, Category: "Expenses:Real Estate:Materials:9 Birch Street",
+		Match: `acme`, Category: "Expenses:Real Estate:Materials:9 Birch Street",
 		TaxRate: "15%", TaxCategory: `Materials:([^:]+)`, TaxAccount: "Expenses:Real Estate:HST:ITC:$1",
 	})
 
-	got := e.Apply(taxable("KENT BUILDING SUPPLIES", -11500))
+	got := e.Apply(taxable("ACME BUILDING SUPPLIES", -11500))
 
 	if len(got.Postings) != 2 {
 		t.Fatalf("want a split, got %+v", got.Postings)
@@ -311,14 +311,14 @@ func TestTaxAccountExpandsTaxCategoryCaptures(t *testing.T) {
 // TaxFrom bounds the rule's tax: a line dated before it stays gross, one on or after it splits.
 func TestTaxFromBoundsTheSplitByDate(t *testing.T) {
 	e := engine(t, rules.Rule{
-		Match: `kent`, Category: "Expenses:Materials",
+		Match: `acme`, Category: "Expenses:Materials",
 		TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxFrom: "2026-01-01",
 	})
 
-	if got := e.Apply(datedTaxable("KENT", -11500, "2025-12-31")); len(got.Postings) != 1 {
+	if got := e.Apply(datedTaxable("ACME", -11500, "2025-12-31")); len(got.Postings) != 1 {
 		t.Errorf("a line before TaxFrom must stay gross, got %+v", got.Postings)
 	}
-	if got := e.Apply(datedTaxable("KENT", -11500, "2026-01-01")); len(got.Postings) != 2 {
+	if got := e.Apply(datedTaxable("ACME", -11500, "2026-01-01")); len(got.Postings) != 2 {
 		t.Errorf("a line on TaxFrom should split, got %+v", got.Postings)
 	}
 }
@@ -329,10 +329,10 @@ func TestTaxFromBoundsTheSplitByDate(t *testing.T) {
 // the entry stays the human's.
 func TestOverlayLaysTheTaxOntoACategorizedEntry(t *testing.T) {
 	e := engine(t, rules.Rule{
-		Match: `kent`, TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxFrom: "2026-01-01",
+		Match: `acme`, TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxFrom: "2026-01-01",
 	})
-	line := datedTaxable("KENT BUILDING SUPPLIES", -11500, "2026-03-05")
-	entry := model.Entry{Payee: "Kent", Source: "Liabilities:Card:Reno", Postings: []model.Posting{
+	line := datedTaxable("ACME BUILDING SUPPLIES", -11500, "2026-03-05")
+	entry := model.Entry{Payee: "Acme", Source: "Liabilities:Card:Reno", Postings: []model.Posting{
 		{Account: "Expenses:Materials:Unit 1", Amount: line.Amount.Negate(), Comment: "the receipt said Unit 1"},
 	}}
 
@@ -351,7 +351,7 @@ func TestOverlayLaysTheTaxOntoACategorizedEntry(t *testing.T) {
 	if tax.Account != "Assets:HST ITC" || tax.Amount.String() != "15.00 CAD" {
 		t.Errorf("tax = %s %s, want Assets:HST ITC at 15.00 CAD", tax.Account, tax.Amount)
 	}
-	if got.Payee != "Kent" || got.Source != "Liabilities:Card:Reno" {
+	if got.Payee != "Acme" || got.Source != "Liabilities:Card:Reno" {
 		t.Errorf("payee/source = %q/%q, want the assertion's kept", got.Payee, got.Source)
 	}
 	if !got.Balances(line) {
@@ -362,8 +362,8 @@ func TestOverlayLaysTheTaxOntoACategorizedEntry(t *testing.T) {
 // Rewriting asserted history must be opted into and bounded, so a taxed rule without TaxFrom never
 // overlays: it behaves exactly as it always has, splitting only the lines it categorizes itself.
 func TestOverlayNeedsTaxFrom(t *testing.T) {
-	e := engine(t, rules.Rule{Match: `kent`, TaxRate: "15%", TaxAccount: "Assets:HST ITC"})
-	line := datedTaxable("KENT", -11500, "2026-03-05")
+	e := engine(t, rules.Rule{Match: `acme`, TaxRate: "15%", TaxAccount: "Assets:HST ITC"})
+	line := datedTaxable("ACME", -11500, "2026-03-05")
 	entry := model.Entry{Postings: []model.Posting{{Account: "Expenses:Materials", Amount: line.Amount.Negate()}}}
 
 	if got := e.OverlayTax(line, entry); len(got.Postings) != 1 {
@@ -374,8 +374,8 @@ func TestOverlayNeedsTaxFrom(t *testing.T) {
 // The bound is the guard against double-counting: a filed year's line, already split in the old
 // ledger it was carried from, is dated before TaxFrom and stays exactly as asserted.
 func TestOverlaySkipsLinesBeforeTaxFrom(t *testing.T) {
-	e := engine(t, rules.Rule{Match: `kent`, TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxFrom: "2026-01-01"})
-	line := datedTaxable("KENT", -11500, "2025-06-30")
+	e := engine(t, rules.Rule{Match: `acme`, TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxFrom: "2026-01-01"})
+	line := datedTaxable("ACME", -11500, "2025-06-30")
 	entry := model.Entry{Postings: []model.Posting{{Account: "Expenses:Materials", Amount: line.Amount.Negate()}}}
 
 	if got := e.OverlayTax(line, entry); len(got.Postings) != 1 {
@@ -386,8 +386,8 @@ func TestOverlaySkipsLinesBeforeTaxFrom(t *testing.T) {
 // Spelled-out legs are the caller's own arithmetic — a hand-made split, or a split that already
 // carries its tax — so an entry with more than one posting is never touched.
 func TestOverlayLeavesASpelledSplitAlone(t *testing.T) {
-	e := engine(t, rules.Rule{Match: `kent`, TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxFrom: "2026-01-01"})
-	line := datedTaxable("KENT", -11500, "2026-03-05")
+	e := engine(t, rules.Rule{Match: `acme`, TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxFrom: "2026-01-01"})
+	line := datedTaxable("ACME", -11500, "2026-03-05")
 	entry := model.Entry{Postings: []model.Posting{
 		{Account: "Expenses:Materials:Unit 1", Amount: model.Amount{Units: 5000, Scale: 2, Commodity: "CAD"}},
 		{Account: "Expenses:Materials:Unit 2", Amount: model.Amount{Units: 6500, Scale: 2, Commodity: "CAD"}},
@@ -400,8 +400,8 @@ func TestOverlayLeavesASpelledSplitAlone(t *testing.T) {
 
 // A leg already on the rule's tax account is the tax, so splitting it again would double-count.
 func TestOverlaySkipsALegAlreadyOnTheTaxAccount(t *testing.T) {
-	e := engine(t, rules.Rule{Match: `kent`, TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxFrom: "2026-01-01"})
-	line := datedTaxable("KENT REFUND", 1500, "2026-03-05")
+	e := engine(t, rules.Rule{Match: `acme`, TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxFrom: "2026-01-01"})
+	line := datedTaxable("ACME REFUND", 1500, "2026-03-05")
 	entry := model.Entry{Postings: []model.Posting{{Account: "Assets:HST ITC", Amount: line.Amount.Negate()}}}
 
 	if got := e.OverlayTax(line, entry); len(got.Postings) != 1 {
@@ -414,10 +414,10 @@ func TestOverlaySkipsALegAlreadyOnTheTaxAccount(t *testing.T) {
 // claimable property and a gross one from one rule.
 func TestOverlayScopesByTheAssertedCategory(t *testing.T) {
 	e := engine(t, rules.Rule{
-		Match: `kent`, TaxRate: "15%", TaxFrom: "2026-01-01",
+		Match: `acme`, TaxRate: "15%", TaxFrom: "2026-01-01",
 		TaxCategory: `Materials:(9 Birch Street)`, TaxAccount: "Expenses:Real Estate:HST:ITC:$1",
 	})
-	line := datedTaxable("KENT BUILDING SUPPLIES", -11500, "2026-03-05")
+	line := datedTaxable("ACME BUILDING SUPPLIES", -11500, "2026-03-05")
 
 	claimed := e.OverlayTax(line, model.Entry{Postings: []model.Posting{
 		{Account: "Expenses:Real Estate:Materials:9 Birch Street", Amount: line.Amount.Negate()},
@@ -437,8 +437,8 @@ func TestOverlayScopesByTheAssertedCategory(t *testing.T) {
 // A priced or foreign leg cannot be split against the line's commodity, so it is left alone rather
 // than guessed at.
 func TestOverlaySkipsAForeignOrPricedLeg(t *testing.T) {
-	e := engine(t, rules.Rule{Match: `kent`, TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxFrom: "2026-01-01"})
-	line := datedTaxable("KENT", -11500, "2026-03-05")
+	e := engine(t, rules.Rule{Match: `acme`, TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxFrom: "2026-01-01"})
+	line := datedTaxable("ACME", -11500, "2026-03-05")
 	cost := model.Amount{Units: 11500, Scale: 2, Commodity: "CAD"}
 	entry := model.Entry{Postings: []model.Posting{
 		{Account: "Assets:Brokerage:AAPL", Amount: model.Amount{Units: 10, Commodity: "AAPL"}, Cost: &cost},
@@ -452,17 +452,17 @@ func TestOverlaySkipsAForeignOrPricedLeg(t *testing.T) {
 // The scope and the bound qualify a tax; without one they have nothing to qualify, so they are
 // refused at authoring like a rate without an account.
 func TestTaxCategoryWithoutATaxIsRejected(t *testing.T) {
-	if _, err := rules.New([]rules.Rule{{Match: `kent`, Category: "Expenses:Materials", TaxCategory: `9 birch street`}}); err == nil {
+	if _, err := rules.New([]rules.Rule{{Match: `acme`, Category: "Expenses:Materials", TaxCategory: `9 birch street`}}); err == nil {
 		t.Fatal("expected an error for a tax category with no tax")
 	}
-	if _, err := rules.New([]rules.Rule{{Match: `kent`, Category: "Expenses:Materials", TaxFrom: "2026-01-01"}}); err == nil {
+	if _, err := rules.New([]rules.Rule{{Match: `acme`, Category: "Expenses:Materials", TaxFrom: "2026-01-01"}}); err == nil {
 		t.Fatal("expected an error for a tax from-date with no tax")
 	}
 }
 
 func TestAnInvalidTaxCategoryPatternIsRejected(t *testing.T) {
 	_, err := rules.New([]rules.Rule{{
-		Match: `kent`, Category: "Expenses:Materials",
+		Match: `acme`, Category: "Expenses:Materials",
 		TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxCategory: `([`,
 	}})
 	if err == nil {
@@ -472,7 +472,7 @@ func TestAnInvalidTaxCategoryPatternIsRejected(t *testing.T) {
 
 func TestAnUnreadableTaxFromDateIsRejected(t *testing.T) {
 	_, err := rules.New([]rules.Rule{{
-		Match: `kent`, Category: "Expenses:Materials",
+		Match: `acme`, Category: "Expenses:Materials",
 		TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxFrom: "January 2026",
 	}})
 	if err == nil {

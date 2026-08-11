@@ -143,15 +143,15 @@ func TestBalanceSheetHoldsAssetsAndOwesLiabilities(t *testing.T) {
 // account list and reconcile: a card charge registered on the parent but routed to a purpose child
 // owes on the child, and the parent holds nothing of it directly.
 func TestBalanceSheetPutsARoutedLegOnTheChild(t *testing.T) {
-	tx := model.Transaction{Date: on(1), Account: "Liabilities:PC Mastercard", Amount: cad2(-10000)}
-	e := model.Entry{Source: "Liabilities:PC Mastercard:9 Birch Street", Postings: []model.Posting{post("Expenses:Materials:9 Birch Street", cad2(10000))}}
+	tx := model.Transaction{Date: on(1), Account: "Liabilities:Acme Card", Amount: cad2(-10000)}
+	e := model.Entry{Source: "Liabilities:Acme Card:9 Birch Street", Postings: []model.Posting{post("Expenses:Materials:9 Birch Street", cad2(10000))}}
 	sheet := buildBalanceSheet([]model.Transaction{tx}, []model.Entry{e}, time.Time{}, "", nil)
 
-	if got := rowAmount(t, sheet.Liabilities, "Liabilities:PC Mastercard:9 Birch Street"); got != "100.00 CAD" {
+	if got := rowAmount(t, sheet.Liabilities, "Liabilities:Acme Card:9 Birch Street"); got != "100.00 CAD" {
 		t.Errorf("routed child owes %q, want 100.00 CAD", got)
 	}
 	for _, r := range sheet.Liabilities {
-		if r.Account == "Liabilities:PC Mastercard" {
+		if r.Account == "Liabilities:Acme Card" {
 			t.Errorf("the registered parent shows %s directly, want none: the leg routed to the child", r.Amount)
 		}
 	}

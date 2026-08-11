@@ -200,9 +200,9 @@ func TestCommentRefusesAnAmbiguousSplit(t *testing.T) {
 // to express a comment and comment unable to keep a source, the two facts could not be held at once.
 func TestCommentKeepsTheLinesSourceAndInvoice(t *testing.T) {
 	log := newLog()
-	importOne(t, log, line("a", 2, -8420, "KENT"))
-	if err := books.Categorize(log, "human", "", "a", "2074", "Kent",
-		"Liabilities:RBC Mastercard", whole("Expenses:Real Estate:Materials:10 Maple Street", -8420)); err != nil {
+	importOne(t, log, line("a", 2, -8420, "ACME"))
+	if err := books.Categorize(log, "human", "", "a", "2074", "Acme",
+		"Liabilities:Acme Card", whole("Expenses:Real Estate:Materials:10 Maple Street", -8420)); err != nil {
 		t.Fatalf("Categorize: %v", err)
 	}
 
@@ -214,7 +214,7 @@ func TestCommentKeepsTheLinesSourceAndInvoice(t *testing.T) {
 	if got.Postings[0].Comment != "Closet doors" {
 		t.Errorf("comment = %q, want the note recorded", got.Postings[0].Comment)
 	}
-	if got.Source != "Liabilities:RBC Mastercard" {
+	if got.Source != "Liabilities:Acme Card" {
 		t.Errorf("source = %q, want the routing to survive the note", got.Source)
 	}
 	if got.Invoice != "2074" {

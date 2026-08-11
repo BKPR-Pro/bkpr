@@ -74,7 +74,7 @@ func TestLedgerSourcePostingCommentRoundTrips(t *testing.T) {
 	}}
 	entries := []model.Entry{{Payee: "A Shareholder", Postings: []model.Posting{
 		{Account: "Assets:Consulting:Chequing", Amount: cad(-48908), Comment: "On the 26th"},
-		{Account: "Liabilities:Consulting:RBC Mastercard", Amount: cad(-51092), Comment: "For Huntsman summer camp"},
+		{Account: "Liabilities:Consulting:Acme Card", Amount: cad(-51092), Comment: "For Huntsman summer camp"},
 	}}}
 
 	var first bytes.Buffer
@@ -116,11 +116,11 @@ func TestLedgerRoutedSourceLegRoundTrips(t *testing.T) {
 	}
 
 	txs := []model.Transaction{{
-		ID: "r-1", Account: "Liabilities:PC Mastercard", Date: date, Amount: cad(-10000), Description: "Kent Building Supplies",
+		ID: "r-1", Account: "Liabilities:Rewards Mastercard", Date: date, Amount: cad(-10000), Description: "Acme Building Supplies",
 	}}
 	entries := []model.Entry{{
-		Payee:    "Kent Building Supplies",
-		Source:   "Liabilities:PC Mastercard:9 Birch Street",
+		Payee:    "Acme Building Supplies",
+		Source:   "Liabilities:Rewards Mastercard:9 Birch Street",
 		Postings: []model.Posting{{Account: "Expenses:Real Estate:Materials:9 Birch Street", Amount: cad(10000)}},
 	}}
 
@@ -129,7 +129,7 @@ func TestLedgerRoutedSourceLegRoundTrips(t *testing.T) {
 		t.Fatalf("WriteAll: %v", err)
 	}
 	// The child, not the parent, carries the elided leg in the file, so `ledger bal` agrees with us.
-	if !bytes.Contains(first.Bytes(), []byte("Liabilities:PC Mastercard:9 Birch Street")) {
+	if !bytes.Contains(first.Bytes(), []byte("Liabilities:Rewards Mastercard:9 Birch Street")) {
 		t.Fatalf("routed leg not rendered on the child:\n%s", first.String())
 	}
 
@@ -140,10 +140,10 @@ func TestLedgerRoutedSourceLegRoundTrips(t *testing.T) {
 	if len(gotTxs) != 1 {
 		t.Fatalf("read back %d lines, want 1", len(gotTxs))
 	}
-	if gotTxs[0].Account != "Liabilities:PC Mastercard" {
+	if gotTxs[0].Account != "Liabilities:Rewards Mastercard" {
 		t.Errorf("tx.Account = %q, want the registered parent (so the fingerprint holds)", gotTxs[0].Account)
 	}
-	if gotEntries[0].Source != "Liabilities:PC Mastercard:9 Birch Street" {
+	if gotEntries[0].Source != "Liabilities:Rewards Mastercard:9 Birch Street" {
 		t.Errorf("Entry.Source = %q, want the routed child recovered", gotEntries[0].Source)
 	}
 	if gotTxs[0].Comment != "" {
@@ -285,7 +285,7 @@ func TestLedgerCostBasisRoundTripsThroughTheWriter(t *testing.T) {
 		// A property buy: the two Property legs cancel in cash, a legal fee shares the CAD line, and
 		// the financing (a LOC) is the elided plug.
 		{
-			ID: "buy-2", Account: "Liabilities:Simplii LOC:9 Birch Street", Date: date("2024/10/10"),
+			ID: "buy-2", Account: "Liabilities:Demo LOC:9 Birch Street", Date: date("2024/10/10"),
 			Amount: cad(-500000), Description: "9 Birch Street",
 		},
 	}

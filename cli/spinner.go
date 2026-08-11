@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// A bank import drives a real browser, which takes many seconds -- longer when a person is clearing a
+// A browser-script import drives a real browser, which takes many seconds -- longer when a person is clearing a
 // 2-step code -- and otherwise looks like a dead hang. spinner shows a single animated status line
 // that names the current stage, updated as the script reports progress. It writes only to a terminal;
 // piped or redirected (an agent, a log), it stays silent so output is clean.

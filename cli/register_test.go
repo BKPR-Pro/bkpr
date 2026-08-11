@@ -21,8 +21,8 @@ func regLine(id string, day int, account string, amount model.Amount, payee stri
 // different accounts is not a number.
 func TestRegisterListsEveryLineWithItsDoor(t *testing.T) {
 	tx1, e1 := regLine("aaa", 1, "Assets:Bank:Chequing", cad2(-6240), "Shell", post("Expenses:Fuel", cad2(6240)))
-	tx2, e2 := regLine("bbb", 2, "Liabilities:PC Mastercard", cad2(-8420), "Acme", post("Expenses:Repairs", cad2(8420)))
-	doors := map[string]string{"aaa": "connector:rbc", "bbb": "statement:hand.txt"}
+	tx2, e2 := regLine("bbb", 2, "Liabilities:Acme Card", cad2(-8420), "Acme", post("Expenses:Repairs", cad2(8420)))
+	doors := map[string]string{"aaa": "connector:acme", "bbb": "statement:hand.txt"}
 
 	rows, err := buildRegister([]model.Transaction{tx1, tx2}, []model.Entry{e1, e2}, doors, nil)
 	if err != nil {
@@ -31,13 +31,13 @@ func TestRegisterListsEveryLineWithItsDoor(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("got %d rows, want 2", len(rows))
 	}
-	if rows[0].Door != "connector:rbc" || rows[1].Door != "statement:hand.txt" {
+	if rows[0].Door != "connector:acme" || rows[1].Door != "statement:hand.txt" {
 		t.Errorf("doors = %q, %q; want each line's importing door", rows[0].Door, rows[1].Door)
 	}
 	if rows[0].Amount.String() != "-62.40 CAD" {
 		t.Errorf("amount = %q, want the statement line's own amount", rows[0].Amount)
 	}
-	if rows[0].Account != "Assets:Bank:Chequing" || rows[1].Account != "Liabilities:PC Mastercard" {
+	if rows[0].Account != "Assets:Bank:Chequing" || rows[1].Account != "Liabilities:Acme Card" {
 		t.Errorf("accounts = %q, %q; want the account each line moved", rows[0].Account, rows[1].Account)
 	}
 	if rows[0].Payee != "Shell" {
@@ -49,7 +49,7 @@ func TestRegisterListsEveryLineWithItsDoor(t *testing.T) {
 // it, each row's amount the movement on that account, with a balance running down the column.
 func TestRegisterAccountFilterRunsABalance(t *testing.T) {
 	tx1, e1 := regLine("aaa", 1, "Assets:Bank:Chequing", cad2(160000), "J Smith", post("Income:Rent", cad2(-160000)))
-	tx2, e2 := regLine("bbb", 2, "Liabilities:PC Mastercard", cad2(-8420), "Acme", post("Expenses:Repairs", cad2(8420)))
+	tx2, e2 := regLine("bbb", 2, "Liabilities:Acme Card", cad2(-8420), "Acme", post("Expenses:Repairs", cad2(8420)))
 	tx3, e3 := regLine("ccc", 3, "Assets:Bank:Chequing", cad2(-6240), "Shell", post("Expenses:Fuel", cad2(6240)))
 
 	rows, err := buildRegister(
@@ -73,10 +73,10 @@ func TestRegisterAccountFilterRunsABalance(t *testing.T) {
 // the posting leg that landed on it, signed the way the card's statement would print it.
 func TestRegisterAccountBalanceCountsAPostingLeg(t *testing.T) {
 	tx, e := regLine("aaa", 5, "Assets:Bank:Chequing", cad2(-100000), "Payment",
-		post("Liabilities:PC Mastercard", cad2(100000)))
+		post("Liabilities:Acme Card", cad2(100000)))
 
 	rows, err := buildRegister([]model.Transaction{tx}, []model.Entry{e},
-		map[string]string{}, regexp.MustCompile("(?i)PC Mastercard"))
+		map[string]string{}, regexp.MustCompile("(?i)Acme Card"))
 	if err != nil {
 		t.Fatalf("buildRegister: %v", err)
 	}
@@ -86,7 +86,7 @@ func TestRegisterAccountBalanceCountsAPostingLeg(t *testing.T) {
 	if rows[0].Amount.String() != "1000.00 CAD" {
 		t.Errorf("amount = %q, want the paydown as the card's statement prints it", rows[0].Amount)
 	}
-	if rows[0].Account != "Liabilities:PC Mastercard" {
+	if rows[0].Account != "Liabilities:Acme Card" {
 		t.Errorf("account = %q, want the matched posting's account", rows[0].Account)
 	}
 }
@@ -94,9 +94,9 @@ func TestRegisterAccountBalanceCountsAPostingLeg(t *testing.T) {
 // A routed leg (categorize -source) moves the sub-account, not the account the line was imported
 // on, so the register must read the entry's source account the way the fold books it.
 func TestRegisterAccountBalanceFollowsARoutedSourceLeg(t *testing.T) {
-	tx, e := regLine("aaa", 5, "Liabilities:PC Mastercard", cad2(-8420), "Acme",
+	tx, e := regLine("aaa", 5, "Liabilities:Acme Card", cad2(-8420), "Acme",
 		post("Expenses:Repairs", cad2(8420)))
-	e.Source = "Liabilities:PC Mastercard:9 Birch Street"
+	e.Source = "Liabilities:Acme Card:9 Birch Street"
 
 	rows, err := buildRegister([]model.Transaction{tx}, []model.Entry{e},
 		map[string]string{}, regexp.MustCompile("(?i)9 Birch Street"))
@@ -106,7 +106,7 @@ func TestRegisterAccountBalanceFollowsARoutedSourceLeg(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("got %d rows, want the routed child to carry the movement", len(rows))
 	}
-	if rows[0].Account != "Liabilities:PC Mastercard:9 Birch Street" {
+	if rows[0].Account != "Liabilities:Acme Card:9 Birch Street" {
 		t.Errorf("account = %q, want the routed source account", rows[0].Account)
 	}
 }
@@ -115,10 +115,10 @@ func TestRegisterAccountBalanceFollowsARoutedSourceLeg(t *testing.T) {
 // double-entered purchase fingerprints cannot catch. One door twice is not a candidate -- a bank
 // legitimately charges the same coffee twice in a day -- and its own fingerprints already dedupe.
 func TestTwinGroupsPairSameDateAndAmountAcrossDoors(t *testing.T) {
-	tx1, e1 := regLine("aaa", 4, "Liabilities:PC Mastercard", cad2(-8420), "Acme", post("Expenses:Repairs", cad2(8420)))
-	tx2, e2 := regLine("bbb", 4, "Liabilities:PC Mastercard", cad2(-8420), "Acme Hardware", post("Expenses:Repairs", cad2(8420)))
+	tx1, e1 := regLine("aaa", 4, "Liabilities:Acme Card", cad2(-8420), "Acme", post("Expenses:Repairs", cad2(8420)))
+	tx2, e2 := regLine("bbb", 4, "Liabilities:Acme Card", cad2(-8420), "Acme Hardware", post("Expenses:Repairs", cad2(8420)))
 	tx3, e3 := regLine("ccc", 4, "Assets:Bank:Chequing", cad2(-6240), "Shell", post("Expenses:Fuel", cad2(6240)))
-	doors := map[string]string{"aaa": "connector:pc", "bbb": "statement:hand.txt", "ccc": "connector:rbc"}
+	doors := map[string]string{"aaa": "connector:acmecard", "bbb": "statement:hand.txt", "ccc": "connector:acme"}
 
 	groups := twinGroups([]model.Transaction{tx1, tx2, tx3}, []model.Entry{e1, e2, e3}, doors, nil)
 	if len(groups) != 1 {
@@ -137,9 +137,9 @@ func TestTwinGroupsPairSameDateAndAmountAcrossDoors(t *testing.T) {
 }
 
 func TestTwinGroupsIgnoreSameDoorCollisions(t *testing.T) {
-	tx1, e1 := regLine("aaa", 4, "Liabilities:PC Mastercard", cad2(-450), "Coffee")
-	tx2, e2 := regLine("bbb", 4, "Liabilities:PC Mastercard", cad2(-450), "Coffee")
-	doors := map[string]string{"aaa": "connector:pc", "bbb": "connector:pc"}
+	tx1, e1 := regLine("aaa", 4, "Liabilities:Acme Card", cad2(-450), "Coffee")
+	tx2, e2 := regLine("bbb", 4, "Liabilities:Acme Card", cad2(-450), "Coffee")
+	doors := map[string]string{"aaa": "connector:acmecard", "bbb": "connector:acmecard"}
 
 	if groups := twinGroups([]model.Transaction{tx1, tx2}, []model.Entry{e1, e2}, doors, nil); len(groups) != 0 {
 		t.Errorf("got %d groups, want none: two coffees through one door are two coffees", len(groups))
@@ -149,9 +149,9 @@ func TestTwinGroupsIgnoreSameDoorCollisions(t *testing.T) {
 // The same value written with a different number of decimal places is the same amount, so 84.2 in a
 // hand ledger and 84.20 off the connector must still collide.
 func TestTwinGroupsMatchAcrossScales(t *testing.T) {
-	tx1, e1 := regLine("aaa", 4, "Liabilities:PC Mastercard", model.Amount{Units: -842, Scale: 1, Commodity: "CAD"}, "Acme")
-	tx2, e2 := regLine("bbb", 4, "Liabilities:PC Mastercard", cad2(-8420), "Acme")
-	doors := map[string]string{"aaa": "statement:hand.txt", "bbb": "connector:pc"}
+	tx1, e1 := regLine("aaa", 4, "Liabilities:Acme Card", model.Amount{Units: -842, Scale: 1, Commodity: "CAD"}, "Acme")
+	tx2, e2 := regLine("bbb", 4, "Liabilities:Acme Card", cad2(-8420), "Acme")
+	doors := map[string]string{"aaa": "statement:hand.txt", "bbb": "connector:acmecard"}
 
 	if groups := twinGroups([]model.Transaction{tx1, tx2}, []model.Entry{e1, e2}, doors, nil); len(groups) != 1 {
 		t.Fatalf("got %d groups, want 84.2 and 84.20 to collide", len(groups))
@@ -161,7 +161,7 @@ func TestTwinGroupsMatchAcrossScales(t *testing.T) {
 func TestTwinGroupsKeepCommoditiesApart(t *testing.T) {
 	tx1, e1 := regLine("aaa", 4, "Assets:Bank:Chequing", cad2(-8420), "Acme")
 	tx2, e2 := regLine("bbb", 4, "Assets:Bank:USD", model.Amount{Units: -8420, Scale: 2, Commodity: "USD"}, "Acme")
-	doors := map[string]string{"aaa": "connector:rbc", "bbb": "statement:hand.txt"}
+	doors := map[string]string{"aaa": "connector:acme", "bbb": "statement:hand.txt"}
 
 	if groups := twinGroups([]model.Transaction{tx1, tx2}, []model.Entry{e1, e2}, doors, nil); len(groups) != 0 {
 		t.Errorf("got %d groups, want none: 84.20 CAD is not 84.20 USD", len(groups))
@@ -173,7 +173,7 @@ func TestTwinGroupsKeepCommoditiesApart(t *testing.T) {
 func TestTwinGroupsFlagAnOpenAccrualAgainstACashDouble(t *testing.T) {
 	dep, de := regLine("dep", 4, "Assets:Bank:Chequing", cad2(160000), "J Smith", post("Income:Rent", cad2(-160000)))
 	acc, ae := regLine("inv-fold-id", 4, "Assets:Receivable", cad2(160000), "J Smith", post("Income:Rent", cad2(-160000)))
-	doors := map[string]string{"dep": "connector:rbc", "inv-fold-id": "invoice"}
+	doors := map[string]string{"dep": "connector:acme", "inv-fold-id": "invoice"}
 
 	groups := twinGroups([]model.Transaction{dep, acc}, []model.Entry{de, ae}, doors, nil)
 	if len(groups) != 1 {
@@ -186,7 +186,7 @@ func TestTwinGroupsFlagAnOpenAccrualAgainstACashDouble(t *testing.T) {
 func TestTwinGroupsSkipASettledAccrualAndItsPayment(t *testing.T) {
 	dep, de := regLine("dep", 4, "Assets:Bank:Chequing", cad2(160000), "J Smith", post("Assets:Receivable", cad2(-160000)))
 	acc, ae := regLine("inv-fold-id", 4, "Assets:Receivable", cad2(160000), "J Smith", post("Income:Rent", cad2(-160000)))
-	doors := map[string]string{"dep": "connector:rbc", "inv-fold-id": "invoice"}
+	doors := map[string]string{"dep": "connector:acme", "inv-fold-id": "invoice"}
 	settlements := map[string]string{"inv-fold-id": "dep"}
 
 	groups := twinGroups([]model.Transaction{dep, acc}, []model.Entry{de, ae}, doors, settlements)
@@ -206,7 +206,7 @@ func TestTwinGroupsCatchOneDoorServingOneLineUnderTwoMemos(t *testing.T) {
 	tx1.Description = "Online Banking payment"
 	tx2, e2 := regLine("bbb", 4, "Assets:Bank:Chequing", cad2(-15500), "Province of Anystate")
 	tx2.Description = "Online Banking payment - 7604 PROV NB PROP TX"
-	doors := map[string]string{"aaa": "connector:rbc-chequing", "bbb": "connector:rbc-chequing"}
+	doors := map[string]string{"aaa": "connector:acme-chequing", "bbb": "connector:acme-chequing"}
 
 	groups := twinGroups([]model.Transaction{tx1, tx2}, []model.Entry{e1, e2}, doors, nil)
 	if len(groups) != 1 {
@@ -221,11 +221,11 @@ func TestTwinGroupsCatchOneDoorServingOneLineUnderTwoMemos(t *testing.T) {
 // real charges -- four identical Costco return credits, two coffees. Reporting those every run is how
 // a candidates report teaches its reader to skip it.
 func TestTwinGroupsLeaveARepeatedChargeAlone(t *testing.T) {
-	tx1, e1 := regLine("aaa", 4, "Liabilities:PC Mastercard", cad2(17250), "Costco")
+	tx1, e1 := regLine("aaa", 4, "Liabilities:Acme Card", cad2(17250), "Costco")
 	tx1.Description = "WWW COSTCO CA"
-	tx2, e2 := regLine("bbb", 4, "Liabilities:PC Mastercard", cad2(17250), "Costco")
+	tx2, e2 := regLine("bbb", 4, "Liabilities:Acme Card", cad2(17250), "Costco")
 	tx2.Description = "WWW COSTCO CA"
-	doors := map[string]string{"aaa": "connector:pcf", "bbb": "connector:pcf"}
+	doors := map[string]string{"aaa": "connector:acmecard", "bbb": "connector:acmecard"}
 
 	if groups := twinGroups([]model.Transaction{tx1, tx2}, []model.Entry{e1, e2}, doors, nil); len(groups) != 0 {
 		t.Errorf("got %d groups, want none: one door, one memo, two real charges", len(groups))
@@ -238,7 +238,7 @@ func TestTwinGroupsLeaveARepeatedChargeAlone(t *testing.T) {
 func TestTwinGroupsCatchANearDateRepost(t *testing.T) {
 	tx1, e1 := regLine("aaa", 25, "Assets:Bank:Chequing", cad2(-120000), "Acme Contracting")
 	tx2, e2 := regLine("bbb", 27, "Assets:Bank:Chequing", cad2(-120000), "Acme Contracting")
-	doors := map[string]string{"aaa": "connector:rbc-chequing", "bbb": "connector:rbc-chequing"}
+	doors := map[string]string{"aaa": "connector:acme-chequing", "bbb": "connector:acme-chequing"}
 
 	groups := twinGroups([]model.Transaction{tx1, tx2}, []model.Entry{e1, e2}, doors, nil)
 	if len(groups) != 1 {
@@ -259,7 +259,7 @@ func TestTwinGroupsCatchANearDateRepost(t *testing.T) {
 func TestTwinGroupsLeaveANearDateCoincidenceAlone(t *testing.T) {
 	tx1, e1 := regLine("aaa", 25, "Assets:Bank:Chequing", cad2(-120000), "Acme Contracting")
 	tx2, e2 := regLine("bbb", 27, "Assets:Bank:Chequing", cad2(-120000), "City Utilities")
-	doors := map[string]string{"aaa": "connector:rbc-chequing", "bbb": "connector:rbc-chequing"}
+	doors := map[string]string{"aaa": "connector:acme-chequing", "bbb": "connector:acme-chequing"}
 
 	if groups := twinGroups([]model.Transaction{tx1, tx2}, []model.Entry{e1, e2}, doors, nil); len(groups) != 0 {
 		t.Errorf("got %d groups, want none: same amount, different payee, is a coincidence", len(groups))
@@ -272,11 +272,11 @@ func TestTwinGroupsLeaveANearDateCoincidenceAlone(t *testing.T) {
 // Requiring the raw memo to match too is what tells a repost (verbatim memo, new date) apart from an
 // ordinary recurring bill (same normalized payee, different memo each time).
 func TestTwinGroupsLeaveARecurringBillWithADriftingMemoAlone(t *testing.T) {
-	tx1, e1 := regLine("aaa", 13, "Liabilities:PC Mastercard", cad2(-9000), "Anglophone South School District")
+	tx1, e1 := regLine("aaa", 13, "Liabilities:Acme Card", cad2(-9000), "Anglophone South School District")
 	tx1.Description = "ANGLOPHONE SOUTH SCHOOL DISTRICT (ASD-S)"
-	tx2, e2 := regLine("bbb", 14, "Liabilities:PC Mastercard", cad2(-9000), "Anglophone South School District")
+	tx2, e2 := regLine("bbb", 14, "Liabilities:Acme Card", cad2(-9000), "Anglophone South School District")
 	tx2.Description = "Anglophone South SD"
-	doors := map[string]string{"aaa": "connector:pcf-mastercard", "bbb": "connector:pcf-mastercard"}
+	doors := map[string]string{"aaa": "connector:acmecard-mc", "bbb": "connector:acmecard-mc"}
 
 	if groups := twinGroups([]model.Transaction{tx1, tx2}, []model.Entry{e1, e2}, doors, nil); len(groups) != 0 {
 		t.Errorf("got %d groups, want none: same normalized payee but a different memo is a recurring bill, not a repost", len(groups))
@@ -287,10 +287,10 @@ func TestTwinGroupsLeaveARecurringBillWithADriftingMemoAlone(t *testing.T) {
 // or a monthly fee, not a repost -- the book's own history says so, even when one of those sightings
 // happens to land inside the tolerance window by the ordinary chance of a calendar.
 func TestTwinGroupsLeaveARecurringPairAlone(t *testing.T) {
-	tx1, e1 := regLine("aaa", 4, "Liabilities:PC Mastercard", cad2(-675), "The Border Cafe")
-	tx2, e2 := regLine("bbb", 6, "Liabilities:PC Mastercard", cad2(-675), "The Border Cafe")
-	tx3, e3 := regLine("ccc", 20, "Liabilities:PC Mastercard", cad2(-675), "The Border Cafe")
-	doors := map[string]string{"aaa": "connector:pcf", "bbb": "connector:pcf", "ccc": "connector:pcf"}
+	tx1, e1 := regLine("aaa", 4, "Liabilities:Acme Card", cad2(-675), "The Border Cafe")
+	tx2, e2 := regLine("bbb", 6, "Liabilities:Acme Card", cad2(-675), "The Border Cafe")
+	tx3, e3 := regLine("ccc", 20, "Liabilities:Acme Card", cad2(-675), "The Border Cafe")
+	doors := map[string]string{"aaa": "connector:acmecard", "bbb": "connector:acmecard", "ccc": "connector:acmecard"}
 
 	groups := twinGroups([]model.Transaction{tx1, tx2, tx3}, []model.Entry{e1, e2, e3}, doors, nil)
 	if len(groups) != 0 {
@@ -303,7 +303,7 @@ func TestTwinGroupsLeaveARecurringPairAlone(t *testing.T) {
 func TestTwinGroupsLeaveAFarApartRecurrenceAlone(t *testing.T) {
 	tx1, e1 := regLine("aaa", 1, "Assets:Bank:Chequing", cad2(-120000), "Acme Contracting")
 	tx2, e2 := regLine("bbb", 20, "Assets:Bank:Chequing", cad2(-120000), "Acme Contracting")
-	doors := map[string]string{"aaa": "connector:rbc-chequing", "bbb": "connector:rbc-chequing"}
+	doors := map[string]string{"aaa": "connector:acme-chequing", "bbb": "connector:acme-chequing"}
 
 	if groups := twinGroups([]model.Transaction{tx1, tx2}, []model.Entry{e1, e2}, doors, nil); len(groups) != 0 {
 		t.Errorf("got %d groups, want none: 19 days apart is a recurrence, not a repost", len(groups))

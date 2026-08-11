@@ -58,11 +58,11 @@ func TestBalanceSetAnchorsAFileImportedAccount(t *testing.T) {
 func TestBalanceSetSignsALiabilityOwing(t *testing.T) {
 	bookHere(t)
 
-	if err := balanceCmd([]string{"set", "Liabilities:Consulting:RBC LOC", "5000.00 CAD"}); err != nil {
+	if err := balanceCmd([]string{"set", "Liabilities:Consulting:Acme LOC", "5000.00 CAD"}); err != nil {
 		t.Fatalf("balance set: %v", err)
 	}
 
-	r := reconOf(t, "Liabilities:Consulting:RBC LOC")
+	r := reconOf(t, "Liabilities:Consulting:Acme LOC")
 	if r.Bank.String() != "-5000.00 CAD" {
 		t.Errorf("bank = %s, want -5000.00 CAD (owing stored negative)", r.Bank)
 	}

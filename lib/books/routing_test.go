@@ -14,22 +14,22 @@ import (
 func TestCategorizeRoutesTheCardLegToASubAccount(t *testing.T) {
 	log := newLog()
 	// A charge imported on the registered card account: money out (-100) raises the liability.
-	importOne(t, log, lineIn("k", "Liabilities:PC Mastercard", 3, -10000, "KENT BUILDING SUPPLIES"))
+	importOne(t, log, lineIn("k", "Liabilities:Acme Card", 3, -10000, "ACME BUILDING SUPPLIES"))
 
-	err := books.Categorize(log, "human", "Unit 1 reno", "k", "", "Kent",
-		"Liabilities:PC Mastercard:9 Birch Street",
+	err := books.Categorize(log, "human", "Unit 1 reno", "k", "", "Acme",
+		"Liabilities:Acme Card:9 Birch Street",
 		whole("Expenses:Real Estate:Materials:9 Birch Street", -10000))
 	if err != nil {
 		t.Fatalf("Categorize: %v", err)
 	}
 
-	if got := entryFor(t, log, "k").Source; got != "Liabilities:PC Mastercard:9 Birch Street" {
+	if got := entryFor(t, log, "k").Source; got != "Liabilities:Acme Card:9 Birch Street" {
 		t.Errorf("entry Source = %q, want the routed child", got)
 	}
-	if got := balanceOf(t, log, "Liabilities:PC Mastercard:9 Birch Street").String(); got != "-100.00 CAD" {
+	if got := balanceOf(t, log, "Liabilities:Acme Card:9 Birch Street").String(); got != "-100.00 CAD" {
 		t.Errorf("routed card leg = %s, want -100.00 CAD on the purpose child", got)
 	}
-	if got := balanceOf(t, log, "Liabilities:PC Mastercard"); got.Units != 0 {
+	if got := balanceOf(t, log, "Liabilities:Acme Card"); got.Units != 0 {
 		t.Errorf("registered parent holds %v directly, want none: the leg was routed to the child", got)
 	}
 }
@@ -41,21 +41,21 @@ func TestCategorizeRoutesTheCardLegToASubAccount(t *testing.T) {
 func TestRoutedChildRollsUpIntoTheParentReconcile(t *testing.T) {
 	log := newLog()
 	// Anchor the card at zero before any activity, so the opening offset cannot absorb later charges.
-	if err := books.AssertBalance(log, "rbc", "Liabilities:PC Mastercard", on(1), cad(0)); err != nil {
+	if err := books.AssertBalance(log, "acme", "Liabilities:Acme Card", on(1), cad(0)); err != nil {
 		t.Fatalf("AssertBalance: %v", err)
 	}
-	importOne(t, log, lineIn("c1", "Liabilities:PC Mastercard", 3, -10000, "KENT SUPPLIES"))
-	if err := books.Categorize(log, "human", "Unit 1 reno", "c1", "", "Kent",
-		"Liabilities:PC Mastercard:9 Birch Street",
+	importOne(t, log, lineIn("c1", "Liabilities:Acme Card", 3, -10000, "ACME SUPPLIES"))
+	if err := books.Categorize(log, "human", "Unit 1 reno", "c1", "", "Acme",
+		"Liabilities:Acme Card:9 Birch Street",
 		whole("Expenses:Real Estate:Materials:9 Birch Street", -10000)); err != nil {
 		t.Fatalf("Categorize: %v", err)
 	}
 	// The bank now says the whole card owes 100, after the routed charge.
-	if err := books.AssertBalance(log, "rbc", "Liabilities:PC Mastercard", on(4), cad(-10000)); err != nil {
+	if err := books.AssertBalance(log, "acme", "Liabilities:Acme Card", on(4), cad(-10000)); err != nil {
 		t.Fatalf("AssertBalance: %v", err)
 	}
 
-	r := reconcileOne(t, log, "Liabilities:PC Mastercard")
+	r := reconcileOne(t, log, "Liabilities:Acme Card")
 	if !r.Reconciled {
 		t.Fatalf("the parent did not roll up the routed child: books=%s bank=%s delta=%s", r.Books, r.Bank, r.Delta)
 	}
@@ -66,14 +66,14 @@ func TestRoutedChildRollsUpIntoTheParentReconcile(t *testing.T) {
 // but the bank shows a second the books never captured: the gap is exactly the missing charge.
 func TestParentReconcileStillCatchesAMissedChargeOnAChild(t *testing.T) {
 	log := newLog()
-	books.AssertBalance(log, "rbc", "Liabilities:PC Mastercard", on(1), cad(0))
-	importOne(t, log, lineIn("c1", "Liabilities:PC Mastercard", 3, -10000, "KENT SUPPLIES"))
-	books.Categorize(log, "human", "", "c1", "", "Kent", "Liabilities:PC Mastercard:9 Birch Street",
+	books.AssertBalance(log, "acme", "Liabilities:Acme Card", on(1), cad(0))
+	importOne(t, log, lineIn("c1", "Liabilities:Acme Card", 3, -10000, "ACME SUPPLIES"))
+	books.Categorize(log, "human", "", "c1", "", "Acme", "Liabilities:Acme Card:9 Birch Street",
 		whole("Expenses:Real Estate:Materials:9 Birch Street", -10000))
 	// The bank says the card owes 130 -- a 30 charge the books never captured.
-	books.AssertBalance(log, "rbc", "Liabilities:PC Mastercard", on(4), cad(-13000))
+	books.AssertBalance(log, "acme", "Liabilities:Acme Card", on(4), cad(-13000))
 
-	r := reconcileOne(t, log, "Liabilities:PC Mastercard")
+	r := reconcileOne(t, log, "Liabilities:Acme Card")
 	if r.Reconciled {
 		t.Fatal("a missed charge should not reconcile")
 	}
@@ -89,23 +89,23 @@ func TestParentReconcileStillCatchesAMissedChargeOnAChild(t *testing.T) {
 func TestARoutingRuleSelfRoutesEveryMatchingCharge(t *testing.T) {
 	log := newLog()
 	if err := books.AddRule(log, "human", rules.Rule{
-		Match:    "kent",
+		Match:    "acme",
 		Category: "Expenses:Real Estate:Materials:9 Birch Street",
-		Source:   "Liabilities:PC Mastercard:9 Birch Street",
+		Source:   "Liabilities:Acme Card:9 Birch Street",
 	}, ""); err != nil {
 		t.Fatalf("AddRule: %v", err)
 	}
-	importOne(t, log, lineIn("k1", "Liabilities:PC Mastercard", 3, -10000, "KENT SUPPLIES"))
-	importOne(t, log, lineIn("k2", "Liabilities:PC Mastercard", 5, -5000, "KENT SUPPLIES #2"))
+	importOne(t, log, lineIn("k1", "Liabilities:Acme Card", 3, -10000, "ACME SUPPLIES"))
+	importOne(t, log, lineIn("k2", "Liabilities:Acme Card", 5, -5000, "ACME SUPPLIES #2"))
 
-	if got := entryFor(t, log, "k1").Source; got != "Liabilities:PC Mastercard:9 Birch Street" {
+	if got := entryFor(t, log, "k1").Source; got != "Liabilities:Acme Card:9 Birch Street" {
 		t.Errorf("k1 Source = %q, want the rule's route (survives the log)", got)
 	}
 	// Both charges self-routed to the purpose child, with no categorize on either line.
-	if got := balanceOf(t, log, "Liabilities:PC Mastercard:9 Birch Street").String(); got != "-150.00 CAD" {
+	if got := balanceOf(t, log, "Liabilities:Acme Card:9 Birch Street").String(); got != "-150.00 CAD" {
 		t.Errorf("routed child = %s, want -150.00 CAD (both charges routed by the rule)", got)
 	}
-	if got := balanceOf(t, log, "Liabilities:PC Mastercard"); got.Units != 0 {
+	if got := balanceOf(t, log, "Liabilities:Acme Card"); got.Units != 0 {
 		t.Errorf("registered parent holds %v directly, want none: the rule routed both legs to the child", got)
 	}
 }

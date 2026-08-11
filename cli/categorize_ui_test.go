@@ -134,7 +134,7 @@ func TestCategorizeUICategoriesIncludeAccountsOutsideTheWindow(t *testing.T) {
 // -source-routed line reads the same account here as it does in `bkpr register`.
 func TestCategorizeUIAccountReflectsSourceRouting(t *testing.T) {
 	bookHere(t)
-	importDated(t, "tx1", dayAgo(1), "KENT BUILDING SUPPLIES", -10000)
+	importDated(t, "tx1", dayAgo(1), "ACME BUILDING SUPPLIES", -10000)
 	if err := categorize([]string{"tx1", "-category", "Expenses:Materials", "-source", "Assets:Bank:Chequing:9 Birch Street"}); err != nil {
 		t.Fatalf("categorize: %v", err)
 	}

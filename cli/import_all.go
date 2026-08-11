@@ -30,12 +30,12 @@ func orderConnectorsByLogin(cs []books.Connector) []books.Connector {
 	return out
 }
 
-// importableConnectors splits the registered connectors into those with an importer (the banks) and
-// those without (rentapp is export-only), so `import -all` runs the first and names the second rather
-// than erroring on a kind it cannot read.
-func importableConnectors(cs []books.Connector) (importable, skipped []books.Connector) {
+// importableConnectors splits the registered connectors into those with an importer (an installed
+// browser script) and those without (rentapp is export-only), so `import -all` runs the first and
+// names the second rather than erroring on a kind it cannot read.
+func importableConnectors(cs []books.Connector, scriptsDir string) (importable, skipped []books.Connector) {
 	for _, c := range cs {
-		if source.SupportsBank(c.Kind) {
+		if source.SupportsScript(c.Kind, scriptsDir) {
 			importable = append(importable, c)
 		} else {
 			skipped = append(skipped, c)
@@ -93,7 +93,11 @@ func importAllConnectors(args []string) error {
 	if err != nil {
 		return err
 	}
-	importable, skipped := importableConnectors(cs)
+	scripts, err := userScriptsDir()
+	if err != nil {
+		return err
+	}
+	importable, skipped := importableConnectors(cs, scripts)
 	for _, c := range skipped {
 		fmt.Printf("skipping %s: %s is export-only\n", c.Name, c.Kind)
 	}
@@ -108,6 +112,7 @@ func importAllConnectors(args []string) error {
 		return err
 	}
 	base := fetchOpts{
+		scriptsDir:  scripts,
 		sessionDir:  dir,
 		snapshotDir: filepath.Join(s.Path, "snapshots"),
 		interactive: interactiveTerminal(),

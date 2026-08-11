@@ -13,7 +13,7 @@ import (
 func TestDoorsMapsEachLineToItsImportingActor(t *testing.T) {
 	log := newLog()
 
-	if _, err := books.Import(log, "connector:pc", []model.Transaction{
+	if _, err := books.Import(log, "connector:acmecard", []model.Transaction{
 		line("aaa", 1, -8420, "ACME HARDWARE"),
 	}); err != nil {
 		t.Fatalf("Import: %v", err)
@@ -28,7 +28,7 @@ func TestDoorsMapsEachLineToItsImportingActor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Doors: %v", err)
 	}
-	if doors["aaa"] != "connector:pc" {
+	if doors["aaa"] != "connector:acmecard" {
 		t.Errorf("doors[aaa] = %q, want the connector that imported it", doors["aaa"])
 	}
 	if doors["bbb"] != "statement:hand.txt" {
@@ -73,7 +73,7 @@ func TestDoorsNameAccrualLines(t *testing.T) {
 // and amount, so the settlement must be readable against the fold's own line ids.
 func TestSettlementsKeyTheFoldLine(t *testing.T) {
 	log := newLog()
-	if _, err := books.Import(log, "connector:rbc", []model.Transaction{
+	if _, err := books.Import(log, "connector:acme", []model.Transaction{
 		line("dep", 5, 160000, "E-TRANSFER FROM J SMITH"),
 	}); err != nil {
 		t.Fatalf("Import: %v", err)

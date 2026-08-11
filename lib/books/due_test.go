@@ -10,13 +10,13 @@ import (
 // set a due date or minimum on it -- the blank columns are the nudge to fill them in.
 func TestDueAccountsListsAnOwingLiabilityWithNoMetaSet(t *testing.T) {
 	log := newLog()
-	importOne(t, log, lineIn("a", "Liabilities:PC Mastercard", 2, -8420, "PAYMENT"))
+	importOne(t, log, lineIn("a", "Liabilities:Acme Card", 2, -8420, "PAYMENT"))
 
 	rows, err := books.DueAccounts(log)
 	if err != nil {
 		t.Fatalf("DueAccounts: %v", err)
 	}
-	if len(rows) != 1 || rows[0].Account != "Liabilities:PC Mastercard" {
+	if len(rows) != 1 || rows[0].Account != "Liabilities:Acme Card" {
 		t.Fatalf("rows = %+v, want one row for the card", rows)
 	}
 	if rows[0].Due != "" || rows[0].Minimum != "" {
@@ -45,8 +45,8 @@ func TestDueAccountsExcludesNonLiabilityAccounts(t *testing.T) {
 // the report the same way a settled bill drops out of aging.
 func TestDueAccountsExcludesAZeroBalanceLiability(t *testing.T) {
 	log := newLog()
-	importOne(t, log, lineIn("a", "Liabilities:PC Mastercard", 2, -8420, "PURCHASE"))
-	importOne(t, log, lineIn("b", "Liabilities:PC Mastercard", 3, 8420, "PAYMENT IN FULL"))
+	importOne(t, log, lineIn("a", "Liabilities:Acme Card", 2, -8420, "PURCHASE"))
+	importOne(t, log, lineIn("b", "Liabilities:Acme Card", 3, 8420, "PAYMENT IN FULL"))
 
 	rows, err := books.DueAccounts(log)
 	if err != nil {
@@ -61,8 +61,8 @@ func TestDueAccountsExcludesAZeroBalanceLiability(t *testing.T) {
 // through to the report.
 func TestDueAccountsSurfacesDueAndMinimumMeta(t *testing.T) {
 	log := newLog()
-	importOne(t, log, lineIn("a", "Liabilities:PC Mastercard", 2, -8420, "PURCHASE"))
-	if err := books.SetAccountMeta(log, "human", "Liabilities:PC Mastercard", map[string]string{
+	importOne(t, log, lineIn("a", "Liabilities:Acme Card", 2, -8420, "PURCHASE"))
+	if err := books.SetAccountMeta(log, "human", "Liabilities:Acme Card", map[string]string{
 		"due": "2026-08-05", "minimum": "25.00",
 	}); err != nil {
 		t.Fatalf("SetAccountMeta: %v", err)
@@ -82,10 +82,10 @@ func TestDueAccountsSurfacesDueAndMinimumMeta(t *testing.T) {
 // card overall is owed money, and the report exists to say what is actually owed.
 func TestDueAccountsRollsUpAnAccountFamilyIntoOneNetRow(t *testing.T) {
 	log := newLog()
-	importOne(t, log, lineIn("a", "Liabilities:RBC Mastercard", 2, 37661, "PAYMENT"))
-	importOne(t, log, lineIn("b", "Liabilities:RBC Mastercard:Consulting", 2, -52432, "CHARGE"))
-	importOne(t, log, lineIn("c", "Liabilities:RBC Mastercard:Real Estate:9 Birch Street", 2, -95273, "CHARGE"))
-	books.SetAccountMeta(log, "human", "Liabilities:RBC Mastercard", map[string]string{
+	importOne(t, log, lineIn("a", "Liabilities:Acme Card", 2, 37661, "PAYMENT"))
+	importOne(t, log, lineIn("b", "Liabilities:Acme Card:Consulting", 2, -52432, "CHARGE"))
+	importOne(t, log, lineIn("c", "Liabilities:Acme Card:Real Estate:9 Birch Street", 2, -95273, "CHARGE"))
+	books.SetAccountMeta(log, "human", "Liabilities:Acme Card", map[string]string{
 		"due": "2026-08-05", "minimum": "25.00",
 	})
 
@@ -93,7 +93,7 @@ func TestDueAccountsRollsUpAnAccountFamilyIntoOneNetRow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DueAccounts: %v", err)
 	}
-	if len(rows) != 1 || rows[0].Account != "Liabilities:RBC Mastercard" {
+	if len(rows) != 1 || rows[0].Account != "Liabilities:Acme Card" {
 		t.Fatalf("rows = %+v, want one row for the family", rows)
 	}
 	if got := rows[0].Balance["CAD"]; got.String() != "-1100.44 CAD" {
@@ -108,15 +108,15 @@ func TestDueAccountsRollsUpAnAccountFamilyIntoOneNetRow(t *testing.T) {
 // as a whole dropping to zero removes the row.
 func TestDueAccountsKeepsAFamilyRowWhenOnlyAChildBucketIsZero(t *testing.T) {
 	log := newLog()
-	importOne(t, log, lineIn("a", "Liabilities:RBC Mastercard", 2, -100, "CHARGE"))
-	importOne(t, log, lineIn("b", "Liabilities:RBC Mastercard:Consulting", 2, -8420, "CHARGE"))
-	importOne(t, log, lineIn("c", "Liabilities:RBC Mastercard:Consulting", 3, 8420, "PAYMENT IN FULL"))
+	importOne(t, log, lineIn("a", "Liabilities:Acme Card", 2, -100, "CHARGE"))
+	importOne(t, log, lineIn("b", "Liabilities:Acme Card:Consulting", 2, -8420, "CHARGE"))
+	importOne(t, log, lineIn("c", "Liabilities:Acme Card:Consulting", 3, 8420, "PAYMENT IN FULL"))
 
 	rows, err := books.DueAccounts(log)
 	if err != nil {
 		t.Fatalf("DueAccounts: %v", err)
 	}
-	if len(rows) != 1 || rows[0].Account != "Liabilities:RBC Mastercard" {
+	if len(rows) != 1 || rows[0].Account != "Liabilities:Acme Card" {
 		t.Fatalf("rows = %+v, want one row for the family", rows)
 	}
 	if got := rows[0].Balance["CAD"]; got.String() != "-1.00 CAD" {
@@ -128,18 +128,18 @@ func TestDueAccountsKeepsAFamilyRowWhenOnlyAChildBucketIsZero(t *testing.T) {
 // lead the report; accounts with no due date set sort after every dated one.
 func TestDueAccountsSortsBySoonestDueDate(t *testing.T) {
 	log := newLog()
-	importOne(t, log, lineIn("a", "Liabilities:PC Mastercard", 2, -8420, "PURCHASE"))
-	importOne(t, log, lineIn("b", "Liabilities:Simplii LOC", 2, -50000, "DRAW"))
-	importOne(t, log, lineIn("c", "Liabilities:RBC Visa", 2, -3000, "PURCHASE"))
-	books.SetAccountMeta(log, "human", "Liabilities:PC Mastercard", map[string]string{"due": "2026-08-05"})
-	books.SetAccountMeta(log, "human", "Liabilities:Simplii LOC", map[string]string{"due": "2026-07-30"})
-	// Liabilities:RBC Visa is left with no due date.
+	importOne(t, log, lineIn("a", "Liabilities:Acme Card", 2, -8420, "PURCHASE"))
+	importOne(t, log, lineIn("b", "Liabilities:Demo LOC", 2, -50000, "DRAW"))
+	importOne(t, log, lineIn("c", "Liabilities:Acme Visa", 2, -3000, "PURCHASE"))
+	books.SetAccountMeta(log, "human", "Liabilities:Acme Card", map[string]string{"due": "2026-08-05"})
+	books.SetAccountMeta(log, "human", "Liabilities:Demo LOC", map[string]string{"due": "2026-07-30"})
+	// Liabilities:Acme Visa is left with no due date.
 
 	rows, err := books.DueAccounts(log)
 	if err != nil {
 		t.Fatalf("DueAccounts: %v", err)
 	}
-	want := []string{"Liabilities:Simplii LOC", "Liabilities:PC Mastercard", "Liabilities:RBC Visa"}
+	want := []string{"Liabilities:Demo LOC", "Liabilities:Acme Card", "Liabilities:Acme Visa"}
 	if len(rows) != len(want) {
 		t.Fatalf("rows = %+v", rows)
 	}

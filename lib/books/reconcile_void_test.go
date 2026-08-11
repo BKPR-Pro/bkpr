@@ -24,10 +24,10 @@ func balanceOf(t *testing.T, log *eventlog.Log, account string) model.Amount {
 func TestReconcileRecomputesAfterAVoidInsideTheWindow(t *testing.T) {
 	log := newLog()
 	importOne(t, log, line("a", 1, 10000, "DEPOSIT")) // +100; anchor derives 400 opening
-	books.AssertBalance(log, "rbc", "Assets:Bank:Chequing", on(1), cad(50000))
+	books.AssertBalance(log, "acme", "Assets:Bank:Chequing", on(1), cad(50000))
 	importOne(t, log, line("b", 5, 20000, "DEPOSIT"))      // +200, a real movement
 	importOne(t, log, line("dup", 8, 5000, "DEPOSIT DUP")) // +50, a duplicate to void
-	books.AssertBalance(log, "rbc", "Assets:Bank:Chequing", on(10), cad(70000))
+	books.AssertBalance(log, "acme", "Assets:Bank:Chequing", on(10), cad(70000))
 
 	// Before the void the duplicate is in the window: books 750 vs bank 700, off by the 50
 	// (bank - books, so the books running high reads negative).
@@ -51,7 +51,7 @@ func TestReconcileRecomputesAfterAVoidInsideTheWindow(t *testing.T) {
 func TestVoidAfterTheLastAssertionMovesTheBalanceNotTheDelta(t *testing.T) {
 	log := newLog()
 	importOne(t, log, line("a", 1, 10000, "DEPOSIT")) // +100; anchor derives 400 opening
-	books.AssertBalance(log, "rbc", "Assets:Bank:Chequing", on(1), cad(50000))
+	books.AssertBalance(log, "acme", "Assets:Bank:Chequing", on(1), cad(50000))
 	importOne(t, log, line("later", 20, 5000, "DEPOSIT")) // +50, dated after the latest assertion
 
 	rawBefore := balanceOf(t, log, "Assets:Bank:Chequing")

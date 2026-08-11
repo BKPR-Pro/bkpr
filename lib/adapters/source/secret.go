@@ -6,9 +6,9 @@ import (
 	"strings"
 )
 
-// Credentials for an unattended bank sign-in never live in the book of record -- the event log is
+// Credentials for an unattended sign-in never live in the book of record -- the event log is
 // committed to git -- nor anywhere on disk. A connector stores only a *reference* to each secret
-// (an "op://Private/RBC/password", a Keychain service name), which names where the secret lives, not
+// (an "op://Private/Acme/password", a Keychain service name), which names where the secret lives, not
 // the secret. At sign-in the reference is handed to a resolver command that prints the secret, and
 // the value exists only in memory for the length of the run.
 //

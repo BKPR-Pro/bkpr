@@ -12,7 +12,7 @@ import (
 // overlayRule is a taxed vendor rule that has opted into the overlay: TaxFrom is set, so its tax
 // reaches lines something else categorized, from that date on.
 func overlayRule() rules.Rule {
-	return rules.Rule{Match: "kent", TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxFrom: "2026-01-01"}
+	return rules.Rule{Match: "acme", TaxRate: "15%", TaxAccount: "Assets:HST ITC", TaxFrom: "2026-01-01"}
 }
 
 func dated(id string, date string, cents int64, description string) model.Transaction {
@@ -33,10 +33,10 @@ func dated(id string, date string, cents int64, description string) model.Transa
 func TestATaxOverlayReachesAnExplicitlyCategorizedLine(t *testing.T) {
 	log := newLog()
 	loaded(t, log, overlayRule())
-	tx := dated("a", "2026-03-05", -11500, "KENT BUILDING SUPPLIES")
+	tx := dated("a", "2026-03-05", -11500, "ACME BUILDING SUPPLIES")
 	importOne(t, log, tx)
 
-	err := books.Categorize(log, "human", "receipt says Unit 1", "a", "", "Kent", "",
+	err := books.Categorize(log, "human", "receipt says Unit 1", "a", "", "Acme", "",
 		whole("Expenses:Materials:Unit 1", -11500))
 	if err != nil {
 		t.Fatalf("Categorize: %v", err)
@@ -64,9 +64,9 @@ func TestARuleWithoutTaxFromNeverOverlays(t *testing.T) {
 	r := overlayRule()
 	r.TaxFrom = ""
 	loaded(t, log, r)
-	importOne(t, log, dated("a", "2026-03-05", -11500, "KENT BUILDING SUPPLIES"))
+	importOne(t, log, dated("a", "2026-03-05", -11500, "ACME BUILDING SUPPLIES"))
 
-	if err := books.Categorize(log, "human", "", "a", "", "Kent", "", whole("Expenses:Materials:Unit 1", -11500)); err != nil {
+	if err := books.Categorize(log, "human", "", "a", "", "Acme", "", whole("Expenses:Materials:Unit 1", -11500)); err != nil {
 		t.Fatalf("Categorize: %v", err)
 	}
 
@@ -80,9 +80,9 @@ func TestARuleWithoutTaxFromNeverOverlays(t *testing.T) {
 func TestSpelledPostsOutrankTheOverlay(t *testing.T) {
 	log := newLog()
 	loaded(t, log, overlayRule())
-	importOne(t, log, dated("a", "2026-03-05", -11500, "KENT BUILDING SUPPLIES"))
+	importOne(t, log, dated("a", "2026-03-05", -11500, "ACME BUILDING SUPPLIES"))
 
-	err := books.CategorizePosts(log, "human", "the accountant said keep it gross", "a", "", "Kent", "",
+	err := books.CategorizePosts(log, "human", "the accountant said keep it gross", "a", "", "Acme", "",
 		whole("Expenses:Materials:Unit 1", -11500))
 	if err != nil {
 		t.Fatalf("CategorizePosts: %v", err)
@@ -98,9 +98,9 @@ func TestSpelledPostsOutrankTheOverlay(t *testing.T) {
 func TestAHandMadeSplitOutranksTheOverlay(t *testing.T) {
 	log := newLog()
 	loaded(t, log, overlayRule())
-	importOne(t, log, dated("a", "2026-03-05", -11500, "KENT BUILDING SUPPLIES"))
+	importOne(t, log, dated("a", "2026-03-05", -11500, "ACME BUILDING SUPPLIES"))
 
-	err := books.Categorize(log, "human", "", "a", "", "Kent", "", []model.Posting{
+	err := books.Categorize(log, "human", "", "a", "", "Acme", "", []model.Posting{
 		{Account: "Expenses:Materials:Unit 1", Amount: cad(5000)},
 		{Account: "Expenses:Materials:Unit 2", Amount: cad(6500)},
 	})
@@ -118,9 +118,9 @@ func TestAHandMadeSplitOutranksTheOverlay(t *testing.T) {
 func TestTheOverlayNeverSplitsTwice(t *testing.T) {
 	log := newLog()
 	loaded(t, log, overlayRule())
-	importOne(t, log, dated("a", "2026-03-05", 1500, "KENT REFUND"))
+	importOne(t, log, dated("a", "2026-03-05", 1500, "ACME REFUND"))
 
-	if err := books.Categorize(log, "human", "an ITC refund leg", "a", "", "Kent", "", whole("Assets:HST ITC", 1500)); err != nil {
+	if err := books.Categorize(log, "human", "an ITC refund leg", "a", "", "Acme", "", whole("Assets:HST ITC", 1500)); err != nil {
 		t.Fatalf("Categorize: %v", err)
 	}
 
@@ -134,9 +134,9 @@ func TestTheOverlayNeverSplitsTwice(t *testing.T) {
 func TestTheOverlayIsBoundedByDate(t *testing.T) {
 	log := newLog()
 	loaded(t, log, overlayRule())
-	importOne(t, log, dated("a", "2025-06-30", -11500, "KENT BUILDING SUPPLIES"))
+	importOne(t, log, dated("a", "2025-06-30", -11500, "ACME BUILDING SUPPLIES"))
 
-	if err := books.Categorize(log, "human", "", "a", "", "Kent", "", whole("Expenses:Materials:Unit 1", -11500)); err != nil {
+	if err := books.Categorize(log, "human", "", "a", "", "Acme", "", whole("Expenses:Materials:Unit 1", -11500)); err != nil {
 		t.Fatalf("Categorize: %v", err)
 	}
 
@@ -150,10 +150,10 @@ func TestTheOverlayIsBoundedByDate(t *testing.T) {
 func TestACarriedCategorizationOutranksTheOverlay(t *testing.T) {
 	log := newLog()
 	loaded(t, log, overlayRule())
-	tx := dated("a", "2026-03-05", -11500, "KENT BUILDING SUPPLIES")
+	tx := dated("a", "2026-03-05", -11500, "ACME BUILDING SUPPLIES")
 	importOne(t, log, tx)
 
-	entry := model.Entry{Payee: "Kent", Postings: whole("Expenses:Materials:Unit 1", -11500)}
+	entry := model.Entry{Payee: "Acme", Postings: whole("Expenses:Materials:Unit 1", -11500)}
 	if _, _, err := books.CarryCategorizations(log, "import:acct.txt", "", []model.Transaction{tx}, []model.Entry{entry}); err != nil {
 		t.Fatalf("CarryCategorizations: %v", err)
 	}
@@ -170,17 +170,17 @@ func TestACarriedCategorizationOutranksTheOverlay(t *testing.T) {
 func TestTheOverlayScopesByTheAssertedCategory(t *testing.T) {
 	log := newLog()
 	scoped := rules.Rule{
-		Match: "kent", TaxRate: "15%", TaxFrom: "2026-01-01",
+		Match: "acme", TaxRate: "15%", TaxFrom: "2026-01-01",
 		TaxCategory: `Materials:(9 Birch Street)`, TaxAccount: "Expenses:Real Estate:HST:ITC:$1",
 	}
 	loaded(t, log, scoped)
-	importOne(t, log, dated("a", "2026-03-05", -11500, "KENT BUILDING SUPPLIES"))
-	importOne(t, log, dated("b", "2026-03-06", -11500, "KENT BUILDING SUPPLIES"))
+	importOne(t, log, dated("a", "2026-03-05", -11500, "ACME BUILDING SUPPLIES"))
+	importOne(t, log, dated("b", "2026-03-06", -11500, "ACME BUILDING SUPPLIES"))
 
-	if err := books.Categorize(log, "human", "", "a", "", "Kent", "", whole("Expenses:Real Estate:Materials:9 Birch Street", -11500)); err != nil {
+	if err := books.Categorize(log, "human", "", "a", "", "Acme", "", whole("Expenses:Real Estate:Materials:9 Birch Street", -11500)); err != nil {
 		t.Fatalf("Categorize a: %v", err)
 	}
-	if err := books.Categorize(log, "human", "", "b", "", "Kent", "", whole("Expenses:Real Estate:Materials:22 Cedar Street", -11500)); err != nil {
+	if err := books.Categorize(log, "human", "", "b", "", "Acme", "", whole("Expenses:Real Estate:Materials:22 Cedar Street", -11500)); err != nil {
 		t.Fatalf("Categorize b: %v", err)
 	}
 
@@ -197,8 +197,8 @@ func TestTheOverlayScopesByTheAssertedCategory(t *testing.T) {
 // were the caller's arithmetic before the note and stay so after, even against a later overlay.
 func TestACommentKeepsSpelledPostsOutOfTheOverlay(t *testing.T) {
 	log := newLog()
-	importOne(t, log, dated("a", "2026-03-05", -11500, "KENT BUILDING SUPPLIES"))
-	if err := books.CategorizePosts(log, "human", "keep it gross", "a", "", "Kent", "",
+	importOne(t, log, dated("a", "2026-03-05", -11500, "ACME BUILDING SUPPLIES"))
+	if err := books.CategorizePosts(log, "human", "keep it gross", "a", "", "Acme", "",
 		whole("Expenses:Materials:Unit 1", -11500)); err != nil {
 		t.Fatalf("CategorizePosts: %v", err)
 	}

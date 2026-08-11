@@ -28,7 +28,7 @@ func reconcileOne(t *testing.T, log *eventlog.Log, account string) books.Reconci
 func TestFirstAssertionAnchorsAndReconciles(t *testing.T) {
 	log := newLog()
 	importOne(t, log, line("a", 1, 10000, "DEPOSIT")) // +100 into chequing; books there are +100
-	if err := books.AssertBalance(log, "rbc", "Assets:Bank:Chequing", on(1), cad(50000)); err != nil {
+	if err := books.AssertBalance(log, "acme", "Assets:Bank:Chequing", on(1), cad(50000)); err != nil {
 		t.Fatalf("AssertBalance: %v", err)
 	}
 
@@ -46,9 +46,9 @@ func TestFirstAssertionAnchorsAndReconciles(t *testing.T) {
 func TestLaterAssertionReconcilesWhenNothingIsMissed(t *testing.T) {
 	log := newLog()
 	importOne(t, log, line("a", 1, 10000, "DEPOSIT")) // +100
-	books.AssertBalance(log, "rbc", "Assets:Bank:Chequing", on(1), cad(50000))
+	books.AssertBalance(log, "acme", "Assets:Bank:Chequing", on(1), cad(50000))
 	importOne(t, log, line("b", 10, -3000, "WITHDRAW")) // -30, so books move to +70 (bank 470)
-	if err := books.AssertBalance(log, "rbc", "Assets:Bank:Chequing", on(10), cad(47000)); err != nil {
+	if err := books.AssertBalance(log, "acme", "Assets:Bank:Chequing", on(10), cad(47000)); err != nil {
 		t.Fatalf("AssertBalance: %v", err)
 	}
 
@@ -62,9 +62,9 @@ func TestLaterAssertionReconcilesWhenNothingIsMissed(t *testing.T) {
 func TestAMissedMovementShowsAsTheDelta(t *testing.T) {
 	log := newLog()
 	importOne(t, log, line("a", 1, 10000, "DEPOSIT"))
-	books.AssertBalance(log, "rbc", "Assets:Bank:Chequing", on(1), cad(50000))
+	books.AssertBalance(log, "acme", "Assets:Bank:Chequing", on(1), cad(50000))
 	// No second line imported, but the bank says the balance rose by 25.00 -- a movement we missed.
-	books.AssertBalance(log, "rbc", "Assets:Bank:Chequing", on(10), cad(52500))
+	books.AssertBalance(log, "acme", "Assets:Bank:Chequing", on(10), cad(52500))
 
 	r := reconcileOne(t, log, "Assets:Bank:Chequing")
 	if r.Reconciled {
@@ -80,20 +80,20 @@ func TestAMissedMovementShowsAsTheDelta(t *testing.T) {
 // covered drifts the raw sum off the true balance while the anchored figure stays correct throughout.
 func TestReconciledBalancesMatchesReconcileNotARawSum(t *testing.T) {
 	log := newLog()
-	importOne(t, log, lineIn("a", "Liabilities:PC Mastercard", 5, -10000, "CHARGE")) // -100, opening balance not in the ledger
-	if err := books.AssertBalance(log, "human", "Liabilities:PC Mastercard", on(5), cad(-320000)); err != nil {
+	importOne(t, log, lineIn("a", "Liabilities:Acme Card", 5, -10000, "CHARGE")) // -100, opening balance not in the ledger
+	if err := books.AssertBalance(log, "human", "Liabilities:Acme Card", on(5), cad(-320000)); err != nil {
 		t.Fatalf("AssertBalance: %v", err)
 	}
 	// A later backfill lands history the anchor never covered.
-	importOne(t, log, lineIn("b", "Liabilities:PC Mastercard", 1, -50000, "BACKFILLED CHARGE"))
+	importOne(t, log, lineIn("b", "Liabilities:Acme Card", 1, -50000, "BACKFILLED CHARGE"))
 
-	want := reconcileOne(t, log, "Liabilities:PC Mastercard").Books
+	want := reconcileOne(t, log, "Liabilities:Acme Card").Books
 
 	balances, err := books.ReconciledBalances(log)
 	if err != nil {
 		t.Fatalf("ReconciledBalances: %v", err)
 	}
-	got := balances["Liabilities:PC Mastercard"]["CAD"]
+	got := balances["Liabilities:Acme Card"]["CAD"]
 	if got.String() != want.String() {
 		t.Errorf("balance = %s, want %s (reconcile's Books figure)", got, want)
 	}
@@ -108,12 +108,12 @@ func TestReconciledBalancesMatchesReconcileNotARawSum(t *testing.T) {
 func TestReconcileHistoryFindsWhenADeltaFirstAppears(t *testing.T) {
 	log := newLog()
 	importOne(t, log, line("a", 1, 10000, "DEPOSIT")) // +100
-	books.AssertBalance(log, "rbc", "Assets:Bank:Chequing", on(1), cad(50000))
+	books.AssertBalance(log, "acme", "Assets:Bank:Chequing", on(1), cad(50000))
 	importOne(t, log, line("b", 10, -3000, "WITHDRAW")) // -30
-	books.AssertBalance(log, "rbc", "Assets:Bank:Chequing", on(10), cad(47000))
+	books.AssertBalance(log, "acme", "Assets:Bank:Chequing", on(10), cad(47000))
 	// A movement between day 10 and day 20 the books never captured: the bank jumps by 25.00 with
 	// nothing imported to explain it.
-	books.AssertBalance(log, "rbc", "Assets:Bank:Chequing", on(20), cad(49500))
+	books.AssertBalance(log, "acme", "Assets:Bank:Chequing", on(20), cad(49500))
 
 	hist, err := books.ReconcileHistory(log, "Assets:Bank:Chequing")
 	if err != nil {
@@ -149,7 +149,7 @@ func TestReconcileCountsATransferBookedFromTheOtherSide(t *testing.T) {
 	importOne(t, log, line("a", 1, -50000, "E-TRANSFER"))                         // chequing -500
 	importOne(t, log, lineIn("b", "Assets:Bank:Savings", 1, 50000, "E-TRANSFER")) // savings +500 (suppressed)
 	// Savings holds 500 from the transfer; anchor it there and it reconciles.
-	if err := books.AssertBalance(log, "rbc", "Assets:Bank:Savings", on(1), cad(50000)); err != nil {
+	if err := books.AssertBalance(log, "acme", "Assets:Bank:Savings", on(1), cad(50000)); err != nil {
 		t.Fatalf("AssertBalance: %v", err)
 	}
 	r := reconcileOne(t, log, "Assets:Bank:Savings")

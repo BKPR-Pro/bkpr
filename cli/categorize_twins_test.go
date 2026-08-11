@@ -21,8 +21,8 @@ func TestCategorizeWarnsWhenTheLineTwinsAnAlreadyCategorizedOne(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	if _, err := books.Import(s.Log, "connector:pc-mastercard", []model.Transaction{
-		{ID: "old", Account: "Liabilities:PC Mastercard", Description: "COSTCO WHOLESALE",
+	if _, err := books.Import(s.Log, "connector:acmecard", []model.Transaction{
+		{ID: "old", Account: "Liabilities:Acme Card", Description: "COSTCO WHOLESALE",
 			Date:   time.Date(2026, 7, 20, 0, 0, 0, 0, time.UTC),
 			Amount: model.Amount{Units: -8842, Scale: 2, Commodity: "CAD"}},
 	}); err != nil {
@@ -30,8 +30,8 @@ func TestCategorizeWarnsWhenTheLineTwinsAnAlreadyCategorizedOne(t *testing.T) {
 	}
 	// The migration's purpose-split door re-serves the same charge under a different description,
 	// weeks before anyone categorizes either line.
-	if _, err := books.Import(s.Log, "connector:pc-mastercard:9-birch", []model.Transaction{
-		{ID: "new", Account: "Liabilities:PC Mastercard:9 Birch Street", Description: "Costco Appliances",
+	if _, err := books.Import(s.Log, "connector:acmecard:9-birch", []model.Transaction{
+		{ID: "new", Account: "Liabilities:Acme Card:9 Birch Street", Description: "Costco Appliances",
 			Date:   time.Date(2026, 7, 20, 0, 0, 0, 0, time.UTC),
 			Amount: model.Amount{Units: -8842, Scale: 2, Commodity: "CAD"}},
 	}); err != nil {

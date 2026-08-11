@@ -368,8 +368,8 @@ const nearDateMaxOccurrences = 2
 
 // nearDateGroups finds the twin the exact date+amount match cannot see: the same payee and the same
 // amount, posted a few days apart rather than the same day -- a weekend-shifted repost of one payment.
-// Amount alone is never enough (Dallas's four same-day, same-amount Costco return credits are real,
-// separate charges), so a near-date match additionally requires the payee and the raw memo to both read
+// Amount alone is never enough (four same-day, same-amount return credits can be real, separate
+// charges), so a near-date match additionally requires the payee and the raw memo to both read
 // the same, and drops any pairing the book shows recurring more than nearDateMaxOccurrences times
 // overall (a regular coffee run, a monthly fee -- not a repost). Two lines already linked by a
 // settlement are a recorded flow, not a coincidence, and are left alone here exactly as the exact-date

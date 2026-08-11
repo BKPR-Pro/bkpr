@@ -142,11 +142,11 @@ func TestFingerprintKeysOnTheDoorNotTheAccount(t *testing.T) {
 	repointed := signedMapping()
 	repointed.Account = "Assets:Bank:Chequing New"
 
-	before, err := source.ReadCSV(strings.NewReader(body), signedMapping(), "rbc-chequing")
+	before, err := source.ReadCSV(strings.NewReader(body), signedMapping(), "acme-chequing")
 	if err != nil {
 		t.Fatal(err)
 	}
-	after, err := source.ReadCSV(strings.NewReader(body), repointed, "rbc-chequing")
+	after, err := source.ReadCSV(strings.NewReader(body), repointed, "acme-chequing")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestFingerprintKeysOnTheDoorNotTheAccount(t *testing.T) {
 			before[0].ID, after[0].ID)
 	}
 
-	otherDoor, err := source.ReadCSV(strings.NewReader(body), signedMapping(), "rbc-visa")
+	otherDoor, err := source.ReadCSV(strings.NewReader(body), signedMapping(), "acme-visa")
 	if err != nil {
 		t.Fatal(err)
 	}

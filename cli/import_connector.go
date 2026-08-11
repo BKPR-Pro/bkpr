@@ -12,8 +12,8 @@ import (
 	"github.com/BKPR-Pro/bkpr/lib/model"
 )
 
-// fetchResult is what a connector fetch yields: the lines to import, and -- for a bank that showed it
-// -- the account's current balance, recorded as a reconciliation anchor after the lines land.
+// fetchResult is what a connector fetch yields: the lines to import, and -- for a source that showed
+// it -- the account's current balance, recorded as a reconciliation anchor after the lines land.
 type fetchResult struct {
 	txs        []model.Transaction
 	balance    model.Amount
@@ -21,13 +21,15 @@ type fetchResult struct {
 }
 
 // connectorFetch pulls normalized transactions from one registered connector. The bytes come from
-// the outside world (a bank's site), so a fetch lives in the driving adapter and the core never sees
+// the outside world (a website), so a fetch lives in the driving adapter and the core never sees
 // it, exactly as export does. Bound to a connector it becomes a Source, the input port import runs.
 type connectorFetch func(books.Connector) (fetchResult, error)
 
-// fetchOpts carries what a bank fetch needs beyond the connector itself: where its browser session is
-// kept, whether a person is present to sign in again, and whether to force a fresh sign-in.
+// fetchOpts carries what a scripted fetch needs beyond the connector itself: where its browser scripts
+// and session are kept, whether a person is present to sign in again, and whether to force a fresh
+// sign-in.
 type fetchOpts struct {
+	scriptsDir  string
 	sessionDir  string
 	snapshotDir string
 	interactive bool
@@ -76,7 +78,7 @@ func importWindow(log *eventlog.Log, c books.Connector, o fetchOpts, now time.Ti
 		start.Format(windowNoteLayout), now.Format(windowNoteLayout), last.Format(windowNoteLayout))
 }
 
-// reconcileBalance turns a bank-shown balance into the books' sign. A bank shows every balance
+// reconcileBalance turns a site-shown balance into the books' sign. A site shows every balance
 // positive; the books hold a liability's balance owing as negative (as accruals do), while an asset's
 // stays positive. So a line of credit's or card's scraped balance is negated, a chequing's is not,
 // and the anchor matches the folded transactions.
@@ -87,20 +89,21 @@ func reconcileBalance(account string, bal model.Amount) model.Amount {
 	return bal
 }
 
-// fetcherFor maps a connector kind to how its transactions are read. A bank (rbc, simplii,
-// pcfinancial) is imported through its browser script; rentapp is export-only, so importing from it
-// is refused rather than half-attempted. A kind with no reader is a clear error, so `import <name>`
-// never silently records nothing.
+// fetcherFor maps a connector kind to how its transactions are read. A kind with an installed browser
+// script is imported through it; rentapp is export-only, so importing from it is refused rather than
+// half-attempted. A kind with no reader is a clear error, so `import <name>` never silently records
+// nothing.
 //
-// A bank's session file is keyed by the connector's token-env, not its name, so connectors that share
-// a login (every RBC account) share one session: signing in through any of them signs in all.
+// A script's session file is keyed by the connector's token-env, not its name, so connectors that
+// share a login share one session: signing in through any of them signs in all.
 func fetcherFor(kind string, o fetchOpts) (connectorFetch, error) {
 	switch {
-	case source.SupportsBank(kind):
+	case source.SupportsScript(kind, o.scriptsDir):
 		return func(c books.Connector) (fetchResult, error) {
-			res, err := readBank(source.Bank{
+			res, err := readScript(source.Script{
 				Name:            c.Name,
-				Institution:     c.Kind,
+				Kind:            c.Kind,
+				ScriptsDir:      o.scriptsDir,
 				Account:         c.Account,
 				DefaultCurrency: c.Currency,
 				LoginURL:        c.URL,
@@ -128,5 +131,5 @@ func fetcherFor(kind string, o fetchOpts) (connectorFetch, error) {
 	}
 }
 
-// readBank is the bank reader a fetch calls; a test swaps it to see what the fetch sends.
-var readBank = source.ReadBank
+// readScript is the script reader a fetch calls; a test swaps it to see what the fetch sends.
+var readScript = source.ReadScript

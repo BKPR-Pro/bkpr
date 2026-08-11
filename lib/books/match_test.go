@@ -198,7 +198,7 @@ func TestTwoAssertedOppositeLinesAreNotFusedAsATransfer(t *testing.T) {
 	// statement line anchors it as a source account. Its size and date keep it clear of the pair.
 	importOne(t, log, lineIn("card", "Liabilities:Card", 25, -7300, "CARD STATEMENT"))
 	importOne(t, log, lineIn("pay", "Liabilities:Shareholder Loan", 7, 100000, "A Shareholder"))
-	importOne(t, log, lineIn("bill", "Assets:Bank:Chequing", 12, -100000, "RBC Mastercard"))
+	importOne(t, log, lineIn("bill", "Assets:Bank:Chequing", 12, -100000, "Acme Card"))
 
 	// The paycheck: money left chequing into the shareholder loan, with a note on the leg.
 	if err := books.Categorize(log, "human", "carried", "pay", "", "A Shareholder", "",
@@ -207,7 +207,7 @@ func TestTwoAssertedOppositeLinesAreNotFusedAsATransfer(t *testing.T) {
 	}
 	// The card payment: money left chequing to the card. It names the card, not the shareholder loan,
 	// so the two do not mutually name each other and only the loose fold could pair them.
-	if err := books.Categorize(log, "human", "carried", "bill", "", "RBC Mastercard", "",
+	if err := books.Categorize(log, "human", "carried", "bill", "", "Acme Card", "",
 		[]model.Posting{{Account: "Liabilities:Card", Amount: cad(100000)}}); err != nil {
 		t.Fatalf("Categorize bill: %v", err)
 	}

@@ -450,14 +450,14 @@ func TestReadLedgerRoundTripsAPricedPropertyPurchase(t *testing.T) {
   Equity:Real Estate:9 Birch Street  -1 Property @@ 50000.00 CAD
   Assets:Real Estate:9 Birch Street   1 Property @@ 50000.00 CAD
   Expenses:Real Estate:Legal:9 Birch Street  5000.00 CAD
-  Liabilities:Simplii LOC:9 Birch Street
+  Liabilities:Demo LOC:9 Birch Street
 `), "books.ledger")
 	if err != nil {
 		t.Fatalf("ReadLedger: %v", err)
 	}
 	tx := txs[0]
-	if tx.Account != "Liabilities:Simplii LOC:9 Birch Street" {
-		t.Errorf("source account = %q, want the amountless Simplii LOC plug", tx.Account)
+	if tx.Account != "Liabilities:Demo LOC:9 Birch Street" {
+		t.Errorf("source account = %q, want the amountless Demo LOC plug", tx.Account)
 	}
 	if tx.Amount.String() != "-5000.00 CAD" {
 		t.Errorf("line amount = %q, want -5000.00 CAD (the financing the split did not cover)", tx.Amount)

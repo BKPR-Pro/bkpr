@@ -157,7 +157,7 @@ var usageSections = []usageSection{
 	{"SETUP", []usageLine{
 		{"init", "[dir]"},
 		{"reset", "[-confirm]"},
-		{"connectors register", "<name> -kind <rentapp|rbc|simplii|pcfinancial> -url <url> -token-env <ENV> -account <a> [-currency <c>] [-cred field=ref ...] [-secret-cmd <cmd>] [-account-path <label> ...] [-history <days>]"},
+		{"connectors register", "<name> -kind <rentapp|SCRIPT> -url <url> -token-env <ENV> -account <a> [-currency <c>] [-cred field=ref ...] [-secret-cmd <cmd>] [-account-path <label> ...] [-history <days>]"},
 		{"connectors rm", "<name>"},
 		{"connectors list", ""},
 	}},
@@ -348,18 +348,18 @@ var reference = []docGroup{
       committed point. After a reset the old log is recoverable only from git.
 `},
 		{[]string{"connectors"}, `  connectors register <name> -kind <kind> -url <url> -token-env <ENV> -account <a> [-currency <c>] [-cred field=ref ...] [-secret-cmd <cmd>]
-      Register a live connector. Kinds: rentapp (export), and the banks imported from --
-      rbc, simplii, pcfinancial. No secret is stored: -token-env names where the credential
-      lives, read when the connector is used. For a bank that credential is a saved browser
-      session rather than a token, so connectors that share a login share a -token-env and
-      thus one sign-in (every RBC account, say). To sign in unattended, -cred names where each
-      login field lives -- a reference, not the secret, e.g. -cred username=op://Private/RBC/username
-      -cred password=op://Private/RBC/password -- and -secret-cmd is the command that resolves a
+      Register a live connector. Kinds: rentapp (export), or any browser-script connector whose
+      <kind>.js you have installed in your scripts dir (BKPR_SCRIPTS_DIR). No secret is stored:
+      -token-env names where the credential lives, read when the connector is used. For a scripted
+      connector that credential is a saved browser session rather than a token, so connectors that
+      share a login share a -token-env and thus one sign-in. To sign in unattended, -cred names where
+      each login field lives -- a reference, not the secret, e.g. -cred username=op://Private/Acme/username
+      -cred password=op://Private/Acme/password -- and -secret-cmd is the command that resolves a
       reference ({} is the reference; default "op read {}", so 1Password works out of the box, and
       any store with a CLI can be named instead). References are safe to commit; the secret is
       fetched only at sign-in and never written down. When an account has no stable URL and is reached
-      by menu (RBC), -account-path names each link to click after sign-in, in order, e.g.
-      -account-path "Go to RBC Business Banking" -account-path "Current Account"; several accounts
+      by menu, -account-path names each link to click after sign-in, in order, e.g.
+      -account-path "Go to Business Banking" -account-path "Current Account"; several accounts
       then share one login and one -url, differing only by their path. A connector is bidirectional in
       principle: export writes to it, import reads from it. Registering one does not itself move data.
   connectors rm <name>            Forget a connector.
@@ -438,7 +438,7 @@ var reference = []docGroup{
       -date-format is a Go layout: the reference date Jan 2, 2006 written the way the column
       writes dates, so MM/DD/YYYY is -date-format 01/02/2006 (the default is 2006-01-02).
   import <connector> [-relogin] [-history <days> | -from <date> [-to <date>]]
-      Import a bank connector's lines. It reuses a saved browser session; when that has
+      Import a browser-script connector's lines. It reuses a saved browser session; when that has
       expired it opens a browser for you to sign in again (your password and 2FA are entered
       there and never stored -- only the resulting session is kept). With no terminal present
       it does not open a browser, it fails with a message to sign in from one. -relogin signs
@@ -455,8 +455,8 @@ var reference = []docGroup{
   import -all [-relogin] [-history <days> | -from <date> [-to <date>]]
       Import every registered connector that can be read (a rentapp-style export-only connector
       is named and skipped). Connectors that share a login are run back to back so one sign-in
-      covers the group -- every RBC account behind one browser session, both Simplii accounts
-      behind another -- and -relogin refreshes each login once, not once per account. It keeps
+      covers the group -- several accounts behind one browser session -- and -relogin refreshes
+      each login once, not once per account. It keeps
       going when a connector fails (an expired session, a page that changed), reports which ones
       did, and exits non-zero if any failed. The -history and -from/-to windows apply to them
       all, and every line lands through the same deduped import a single connector takes.
@@ -491,7 +491,7 @@ var reference = []docGroup{
       depend on remembering where the sequence got to; a number you were given -- a vendor's -- is
       recorded exactly as you type it.
       -source routes this line's card/liability leg to a sub-account instead of the account it was
-      imported on, e.g. -source "Liabilities:PC Mastercard:9 Birch Street"; the parent it rolls up to
+      imported on, e.g. -source "Liabilities:Card:9 Birch Street"; the parent it rolls up to
       still reconciles to the one bank balance. It is the per-line form of a rules -source route.
       -actor records who decided (default human), so a model driving this command is told
       apart from a person in the log; rules set and void take it too.
@@ -1023,7 +1023,12 @@ func importCmd(args []string) error {
 	if err != nil {
 		return err
 	}
+	scripts, err := userScriptsDir()
+	if err != nil {
+		return err
+	}
 	return importConnector(s.Log, c, fetchOpts{
+		scriptsDir:  scripts,
 		sessionDir:  dir,
 		snapshotDir: filepath.Join(s.Path, "snapshots"),
 		interactive: interactiveTerminal(),
@@ -1051,10 +1056,9 @@ func peelFormat(args []string) (string, []string, error) {
 	return "", args, nil
 }
 
-// sessionsDir is where bank browser sessions are kept: machine-local, keyed by a connector's
-// token-env, and deliberately outside the book of record -- a session is a live credential, not
-// committed history. Two connectors that share a login share a session because they share a
-// token-env.
+// sessionsDir is where browser sessions are kept: machine-local, keyed by a connector's token-env, and
+// deliberately outside the book of record -- a session is a live credential, not committed history.
+// Two connectors that share a login share a session because they share a token-env.
 func sessionsDir() (string, error) {
 	base, err := os.UserConfigDir()
 	if err != nil {
@@ -1063,7 +1067,21 @@ func sessionsDir() (string, error) {
 	return filepath.Join(base, "bkpr", "sessions"), nil
 }
 
-// interactiveTerminal reports whether a person is at the keyboard, so a bank import whose session has
+// userScriptsDir is where the browser-script connectors live: the BKPR_SCRIPTS_DIR env var when set,
+// else the machine-local default beside the sessions dir. A connector kind is importable only when its
+// <kind>.js is installed here, so the scripts are user-provided and never shipped in the binary.
+func userScriptsDir() (string, error) {
+	if d := os.Getenv("BKPR_SCRIPTS_DIR"); d != "" {
+		return d, nil
+	}
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "bkpr", "scripts"), nil
+}
+
+// interactiveTerminal reports whether a person is at the keyboard, so a browser-script import whose session has
 // expired may open a browser to sign in again. Without one -- a pipe, a redirect, an agent, cron --
 // it fails fast with a clear message instead of opening a browser nobody is watching.
 func interactiveTerminal() bool {
@@ -1314,7 +1332,7 @@ func connectorRegister(args []string) error {
 	fs.StringVar(&c.TokenEnv, "token-env", "", "the environment variable holding its bearer token")
 	fs.StringVar(&c.Account, "account", "", "the ledger account its transactions land in")
 	fs.StringVar(&c.Currency, "currency", "CAD", "the currency of its transactions")
-	fs.Var(&creds, "cred", "a credential reference field=ref (repeatable), e.g. password=op://Private/RBC/password")
+	fs.Var(&creds, "cred", "a credential reference field=ref (repeatable), e.g. password=op://Private/Acme/password")
 	fs.StringVar(&c.SecretCmd, "secret-cmd", "", "command resolving a credential reference; {} is the reference (default: op read {})")
 	var path pathFlag
 	fs.Var(&path, "account-path", "a link/button to click after sign-in to reach the account (repeatable, in order), e.g. -account-path \"Current Account\"")
@@ -1473,7 +1491,7 @@ func ruleSetOne(args []string) error {
 	r.Match = pattern
 	fs.StringVar(&r.Category, "category", "", "account to post the line to")
 	fs.StringVar(&r.Payee, "payee", "", "payee to record on the entry")
-	fs.StringVar(&r.Source, "source", "", "route the matched line's card/liability leg to a sub-account, e.g. \"Liabilities:PC Mastercard:9 Birch Street\"; the parent it rolls up to still reconciles to the one bank balance")
+	fs.StringVar(&r.Source, "source", "", "route the matched line's card/liability leg to a sub-account, e.g. \"Liabilities:Card:9 Birch Street\"; the parent it rolls up to still reconciles to the one bank balance")
 	amount := fs.String("amount", "", "narrow the rule to lines of this magnitude, e.g. 175 (a bare amount is read as CAD; \"175 USD\" names another); its pattern and amount together are the rule's identity")
 	fs.StringVar(&r.TaxRate, "tax-rate", "", "sales tax the total already includes, e.g. 15%; splits the tax onto -tax-account")
 	fs.StringVar(&r.TaxAccount, "tax-account", "", "account the extracted tax posts to, e.g. \"Assets:HST ITC\"; may reference -tax-category capture groups ($1)")
@@ -1848,7 +1866,7 @@ func categorize(args []string) error {
 	category := fs.String("category", "", "post the whole line to this one account")
 	payee := fs.String("payee", "", "the payee to record on the entry")
 	invoice := fs.String("invoice", "", "the invoice or bill number for this entry, the ledger (code); \"next\" takes the one after the highest the book has issued")
-	source := fs.String("source", "", "route this line's card/liability leg to a sub-account, e.g. \"Liabilities:PC Mastercard:9 Birch Street\"; the parent it rolls up to still reconciles to the one bank balance")
+	source := fs.String("source", "", "route this line's card/liability leg to a sub-account, e.g. \"Liabilities:Card:9 Birch Street\"; the parent it rolls up to still reconciles to the one bank balance")
 	why := fs.String("why", "", "why this line is categorized so; recorded with the assertion")
 	gain := fs.String("gain", "", "on a sale, the account its capital gain or loss lands in, e.g. Income:Capital Gains")
 	taxRate := fs.String("tax-rate", "", "sales tax the -category total already includes, e.g. 15%; splits the tax onto -tax-account, the same arithmetic a taxed rule uses")

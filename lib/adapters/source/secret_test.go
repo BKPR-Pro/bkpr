@@ -25,14 +25,14 @@ func stubSecretCmd(t *testing.T, out string, err error) *[]string {
 func TestResolveSecretRunsConfiguredCommand(t *testing.T) {
 	argv := stubSecretCmd(t, "hunter2\n", nil)
 
-	got, err := resolveSecret("op://Private/RBC/password", "op read {}")
+	got, err := resolveSecret("op://Private/Acme/password", "op read {}")
 	if err != nil {
 		t.Fatalf("resolveSecret: %v", err)
 	}
 	if got != "hunter2" {
 		t.Errorf("secret = %q, want hunter2 (newline trimmed)", got)
 	}
-	if want := []string{"op", "read", "op://Private/RBC/password"}; strings.Join(*argv, " ") != strings.Join(want, " ") {
+	if want := []string{"op", "read", "op://Private/Acme/password"}; strings.Join(*argv, " ") != strings.Join(want, " ") {
 		t.Errorf("ran %v, want %v", *argv, want)
 	}
 }
@@ -42,10 +42,10 @@ func TestResolveSecretRunsConfiguredCommand(t *testing.T) {
 func TestResolveSecretDefaultsToOnePassword(t *testing.T) {
 	argv := stubSecretCmd(t, "s3cret", nil)
 
-	if _, err := resolveSecret("op://Private/RBC/username", ""); err != nil {
+	if _, err := resolveSecret("op://Private/Acme/username", ""); err != nil {
 		t.Fatalf("resolveSecret: %v", err)
 	}
-	if want := []string{"op", "read", "op://Private/RBC/username"}; strings.Join(*argv, " ") != strings.Join(want, " ") {
+	if want := []string{"op", "read", "op://Private/Acme/username"}; strings.Join(*argv, " ") != strings.Join(want, " ") {
 		t.Errorf("ran %v, want the default %v", *argv, want)
 	}
 }
@@ -55,10 +55,10 @@ func TestResolveSecretDefaultsToOnePassword(t *testing.T) {
 func TestResolveSecretSubstitutesPlaceholderInPlace(t *testing.T) {
 	argv := stubSecretCmd(t, "kc-secret", nil)
 
-	if _, err := resolveSecret("RBC/password", "security find-generic-password -s {} -w"); err != nil {
+	if _, err := resolveSecret("Acme/password", "security find-generic-password -s {} -w"); err != nil {
 		t.Fatalf("resolveSecret: %v", err)
 	}
-	want := "security find-generic-password -s RBC/password -w"
+	want := "security find-generic-password -s Acme/password -w"
 	if strings.Join(*argv, " ") != want {
 		t.Errorf("ran %q, want %q", strings.Join(*argv, " "), want)
 	}
@@ -69,7 +69,7 @@ func TestResolveSecretSubstitutesPlaceholderInPlace(t *testing.T) {
 func TestResolveSecretPropagatesCommandFailure(t *testing.T) {
 	stubSecretCmd(t, "", fmt.Errorf("op: item not found"))
 
-	if _, err := resolveSecret("op://Private/RBC/password", "op read {}"); err == nil {
+	if _, err := resolveSecret("op://Private/Acme/password", "op read {}"); err == nil {
 		t.Fatal("a failed resolver command should be an error, not an empty secret")
 	}
 }
@@ -99,13 +99,13 @@ func TestResolveCredentialsResolvesEveryField(t *testing.T) {
 	t.Cleanup(func() { runSecretCmd = prev })
 
 	got, err := resolveCredentials(map[string]string{
-		"username": "op://V/RBC/username",
-		"password": "op://V/RBC/password",
+		"username": "op://V/Acme/username",
+		"password": "op://V/Acme/password",
 	}, "op read {}")
 	if err != nil {
 		t.Fatalf("resolveCredentials: %v", err)
 	}
-	if got["username"] != "secret-for:op://V/RBC/username" || got["password"] != "secret-for:op://V/RBC/password" {
+	if got["username"] != "secret-for:op://V/Acme/username" || got["password"] != "secret-for:op://V/Acme/password" {
 		t.Errorf("resolved = %v", got)
 	}
 }

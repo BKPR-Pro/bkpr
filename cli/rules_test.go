@@ -94,17 +94,17 @@ func TestUpsertRuleRejectsTaxRateWithoutAccount(t *testing.T) {
 // change only the named fields move, so scoping an existing tax leaves its rate and account alone.
 func TestUpsertRuleSetsTheTaxScope(t *testing.T) {
 	log := ruleLog(t)
-	seed := rules.Rule{Match: "kent", Category: "Expenses:Real Estate:Materials:9 Birch Street", TaxRate: "15%", TaxAccount: "Assets:HST ITC"}
+	seed := rules.Rule{Match: "acme", Category: "Expenses:Real Estate:Materials:9 Birch Street", TaxRate: "15%", TaxAccount: "Assets:HST ITC"}
 	if err := books.AddRule(log, "human", seed, ""); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
 
-	change := rules.Rule{Match: "kent", TaxCategory: `9 birch street`, TaxFrom: "2026-01-01"}
+	change := rules.Rule{Match: "acme", TaxCategory: `9 birch street`, TaxFrom: "2026-01-01"}
 	err := upsertRule(log, change, map[string]bool{"tax-category": true, "tax-from": true}, "", "scope the ITC", "human")
 	if err != nil {
 		t.Fatalf("upsertRule: %v", err)
 	}
-	got := find(t, log, "kent")
+	got := find(t, log, "acme")
 	if got.TaxCategory != `9 birch street` || got.TaxFrom != "2026-01-01" {
 		t.Errorf("scoped rule = %+v, want the scope and from-date set", got)
 	}
@@ -117,7 +117,7 @@ func TestUpsertRuleSetsTheTaxScope(t *testing.T) {
 // account, before a poison rule can reach the log.
 func TestUpsertRuleRejectsATaxScopeWithoutATax(t *testing.T) {
 	log := ruleLog(t)
-	r := rules.Rule{Match: "kent", Category: "Expenses:Materials", TaxCategory: `9 birch street`}
+	r := rules.Rule{Match: "acme", Category: "Expenses:Materials", TaxCategory: `9 birch street`}
 
 	if err := upsertRule(log, r, map[string]bool{"category": true, "tax-category": true}, "", "", "human"); err == nil {
 		t.Fatal("expected an error for a tax scope with no tax")

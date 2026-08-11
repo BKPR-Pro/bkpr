@@ -24,13 +24,13 @@ func twinTx(id, account string, day int, cents int64, description string) model.
 func TestImportWarnsWhenALandedLineTwinsAnExistingOne(t *testing.T) {
 	log := eventlog.New(eventlog.NewMemory())
 	// The line as the bank first served it.
-	if _, err := books.Import(log, "connector:rbc", []model.Transaction{
+	if _, err := books.Import(log, "connector:acme", []model.Transaction{
 		twinTx("aaa", "Assets:Bank:Chequing", 14, -15500, "Online Banking payment"),
 	}); err != nil {
 		t.Fatalf("first import: %v", err)
 	}
 	// The same charge, re-served later under the fuller memo the bank now prints.
-	result, err := books.Import(log, "connector:rbc", []model.Transaction{
+	result, err := books.Import(log, "connector:acme", []model.Transaction{
 		twinTx("bbb", "Assets:Bank:Chequing", 14, -15500, "Online Banking payment - 7604 PROV NB PROP TX"),
 	})
 	if err != nil {
@@ -52,10 +52,10 @@ func TestImportWarnsWhenALandedLineTwinsAnExistingOne(t *testing.T) {
 // A clean import must stay quiet, or the warning is noise on every run.
 func TestImportIsQuietWhenNothingTwins(t *testing.T) {
 	log := eventlog.New(eventlog.NewMemory())
-	books.Import(log, "connector:rbc", []model.Transaction{
+	books.Import(log, "connector:acme", []model.Transaction{
 		twinTx("aaa", "Assets:Bank:Chequing", 14, -15500, "Online Banking payment"),
 	})
-	result, err := books.Import(log, "connector:rbc", []model.Transaction{
+	result, err := books.Import(log, "connector:acme", []model.Transaction{
 		twinTx("ccc", "Assets:Bank:Chequing", 20, -4998, "THE BORDER CAFE"),
 	})
 	if err != nil {
