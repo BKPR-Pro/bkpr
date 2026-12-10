@@ -10,8 +10,8 @@ import (
 // is a liability, so RBC signs a charge as a positive Withdrawal and a credit (a payment, a cash-back
 // reward) as a negative Deposit, the reverse of a chequing. This pins that whole path end to end
 // against a captured-shape page: the modern grid is read with the liability sign flip, a charge lands
-// negative and a credit positive in the books, and the owing balance is carried from the running
-// Balance column (shown positive; the CLI negates it for a liability).
+// negative and a credit positive in the books, and the owing balance is carried from the summary
+// Current Balance item (shown positive; the CLI negates it for a liability).
 func TestRBCReadsACashBackMastercard(t *testing.T) {
 	requireBrowserTests(t)
 	url := serveFixture(t, "rbc_mastercard.html")
@@ -63,9 +63,9 @@ func TestRBCReadsACashBackMastercard(t *testing.T) {
 		}
 	}
 
-	// The newest row's running balance is the amount owing, shown positive; the CLI negates it for a
-	// liability at import time.
-	if !res.HasBalance || res.Balance.String() != "484.66 CAD" {
-		t.Errorf("balance = %s (has=%v), want 484.66 CAD", res.Balance, res.HasBalance)
+	// The Current Balance item is the amount owing, shown positive; the CLI negates it for a liability
+	// at import time. The Pending item beside it is not the balance.
+	if !res.HasBalance || res.Balance.String() != "1484.66 CAD" {
+		t.Errorf("balance = %s (has=%v), want 1484.66 CAD", res.Balance, res.HasBalance)
 	}
 }
