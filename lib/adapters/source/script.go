@@ -2,6 +2,7 @@ package source
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -159,25 +160,24 @@ const exitSessionExpired = 75
 // so an unattended sign-in can type them; with none, the script falls back to the saved session or a
 // headed human sign-in.
 func execScript(s Script, creds map[string]string) ([]byte, error) {
-	cmd := exec.Command("node", filepath.Join(s.ScriptsDir, s.Kind+".js"))
-	cmd.Env = append(os.Environ(),
-		"BK_IMPORT_URL="+s.LoginURL,
-		"BK_IMPORT_ACCOUNT="+s.Account,
-		"BK_IMPORT_CURRENCY="+s.DefaultCurrency,
-		"BK_IMPORT_SESSION_FILE="+s.SessionFile,
-		"BK_IMPORT_INTERACTIVE="+boolEnv(s.Interactive),
-		"BK_IMPORT_RELOGIN="+boolEnv(s.Relogin),
-		"NODE_PATH="+nodePath(s.ScriptsDir),
-	)
+	env := []string{
+		"BK_IMPORT_URL=" + s.LoginURL,
+		"BK_IMPORT_ACCOUNT=" + s.Account,
+		"BK_IMPORT_CURRENCY=" + s.DefaultCurrency,
+		"BK_IMPORT_SESSION_FILE=" + s.SessionFile,
+		"BK_IMPORT_INTERACTIVE=" + boolEnv(s.Interactive),
+		"BK_IMPORT_RELOGIN=" + boolEnv(s.Relogin),
+	}
+	snapshot := ""
 	if s.SnapshotDir != "" {
-		cmd.Env = append(cmd.Env, "BK_IMPORT_SNAPSHOT_FILE="+filepath.Join(s.SnapshotDir, s.Kind+".html"))
+		snapshot = filepath.Join(s.SnapshotDir, s.Kind+".html")
 	}
 	if len(s.AccountPath) > 0 {
 		pathJSON, err := json.Marshal(s.AccountPath)
 		if err != nil {
 			return nil, err
 		}
-		cmd.Env = append(cmd.Env, "BK_IMPORT_ACCOUNT_PATH="+string(pathJSON))
+		env = append(env, "BK_IMPORT_ACCOUNT_PATH="+string(pathJSON))
 	}
 	// A site's date filter (once its panel is open) takes typed dates in "MMM D, YYYY". An explicit
 	// range wins; otherwise a relative window is turned into from/to here.
@@ -188,19 +188,55 @@ func execScript(s Script, creds map[string]string) ([]byte, error) {
 		to = now.Format("Jan 2, 2006")
 	}
 	if from != "" {
-		cmd.Env = append(cmd.Env, "BK_IMPORT_HISTORY_FROM="+from)
+		env = append(env, "BK_IMPORT_HISTORY_FROM="+from)
 		if to != "" {
-			cmd.Env = append(cmd.Env, "BK_IMPORT_HISTORY_TO="+to)
+			env = append(env, "BK_IMPORT_HISTORY_TO="+to)
 		}
 	}
 	if creds == nil {
 		creds = map[string]string{}
 	}
-	credsJSON, err := json.Marshal(creds)
+	var cmd *exec.Cmd
+	var input any = creds
+	runner := os.Getenv("BKPR_BANK_VM_RUNNER")
+	inVM := runner != "" && (s.Kind == "simplii" || s.Kind == "pcfinancial")
+	if inVM {
+		cmd = exec.Command(runner)
+		options := make(map[string]string, len(env))
+		for _, setting := range env {
+			key, value, _ := strings.Cut(setting, "=")
+			options[key] = value
+		}
+		session := s.SessionFile
+		if session == "" {
+			session = s.Kind
+		}
+		options["BK_IMPORT_SESSION_FILE"] = fmt.Sprintf("%x", sha256.Sum256([]byte(session)))
+		files := map[string]string{}
+		for _, name := range []string{s.Kind + ".js", "harness.js"} {
+			content, err := os.ReadFile(filepath.Join(s.ScriptsDir, name))
+			if err != nil {
+				return nil, err
+			}
+			files[name] = string(content)
+		}
+		input = map[string]any{
+			"kind": s.Kind, "env": options, "credentials": creds,
+			"files": files, "snapshot": snapshot != "",
+		}
+	} else {
+		cmd = exec.Command("node", filepath.Join(s.ScriptsDir, s.Kind+".js"))
+		cmd.Env = append(os.Environ(), env...)
+		cmd.Env = append(cmd.Env, "NODE_PATH="+nodePath(s.ScriptsDir))
+		if snapshot != "" {
+			cmd.Env = append(cmd.Env, "BK_IMPORT_SNAPSHOT_FILE="+snapshot)
+		}
+	}
+	payload, err := json.Marshal(input)
 	if err != nil {
 		return nil, err
 	}
-	cmd.Stdin = bytes.NewReader(credsJSON)
+	cmd.Stdin = bytes.NewReader(payload)
 
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
@@ -209,7 +245,7 @@ func execScript(s Script, creds map[string]string) ([]byte, error) {
 		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
-		if errors.Is(err, exec.ErrNotFound) {
+		if !inVM && errors.Is(err, exec.ErrNotFound) {
 			return nil, fmt.Errorf("import %s: needs Node and Playwright to drive the browser (node not found)", s.Kind)
 		}
 		return nil, fmt.Errorf("import %s: %w", s.Kind, err)
@@ -217,7 +253,24 @@ func execScript(s Script, creds map[string]string) ([]byte, error) {
 	// Read stderr to completion -- routing progress markers to s.Progress and keeping the rest for a
 	// failure message -- before waiting on the process, as StderrPipe requires.
 	errText := strings.TrimSpace(scanProgress(stderrPipe, s.Progress))
-	if err := cmd.Wait(); err != nil {
+	runErr := cmd.Wait()
+	output := stdout.Bytes()
+	if inVM && snapshot != "" && (runErr == nil || len(output) > 0) {
+		var result struct {
+			Output   string
+			Snapshot *string
+		}
+		if err := json.Unmarshal(output, &result); err != nil {
+			return nil, fmt.Errorf("import %s: reading VM snapshot response: %w", s.Kind, err)
+		}
+		if result.Snapshot != nil {
+			if err := saveVMSnapshot(snapshot, *result.Snapshot); err != nil {
+				errText = strings.TrimSpace(errText + "\nsnapshot: " + err.Error())
+			}
+		}
+		output = []byte(result.Output)
+	}
+	if err := runErr; err != nil {
 		var ee *exec.ExitError
 		if errors.As(err, &ee) && ee.ExitCode() == exitSessionExpired {
 			return nil, fmt.Errorf("import %s: %w", s.Kind, ErrSessionExpired)
@@ -227,7 +280,18 @@ func execScript(s Script, creds map[string]string) ([]byte, error) {
 		}
 		return nil, fmt.Errorf("import %s: %w", s.Kind, err)
 	}
-	return stdout.Bytes(), nil
+	return output, nil
+}
+
+func saveVMSnapshot(file, html string) error {
+	dir := filepath.Dir(file)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("*\n!.gitignore\n"), 0600); err != nil {
+		return err
+	}
+	return os.WriteFile(file, []byte(html), 0600)
 }
 
 func boolEnv(b bool) string {

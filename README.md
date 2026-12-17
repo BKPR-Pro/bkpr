@@ -51,6 +51,11 @@ throughout: the thing a command acts on (a file, a connector, a rule's pattern, 
 its first argument, and flags assert facts about it. Wherever a fingerprint is taken, a unique
 prefix is enough, as with a git hash.
 
+To run Simplii and PC Financial imports without opening a browser window on the Mac,
+set `BKPR_BANK_VM_RUNNER` to the executable from the
+[Linux guest setup](https://github.com/BKPR-Pro/bkpr-connectors/blob/main/docs/importing-from-banks.md#run-simplii-and-pc-financial-in-a-linux-vm).
+The usual import commands use the guest for those two connectors. Other imports run locally.
+
 ## Commands
 
 | group | commands |

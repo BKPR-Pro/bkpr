@@ -35,6 +35,59 @@ func stubScript(t *testing.T, out []byte, err error) {
 
 // A kind is supported iff its <kind>.js exists in the scripts dir; harness is not itself a kind's
 // concern, an unknown kind is not supported, and an empty scripts dir supports nothing.
+func TestBankVMRunner(t *testing.T) {
+	dir := t.TempDir()
+	runner := filepath.Join(dir, "runner")
+	if err := os.WriteFile(runner, []byte("#!/bin/sh\ncat > \"$0.request\"\nprintf '@@BKPROG@@ starting a browser\\n' >&2\nexit 75\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BKPR_BANK_VM_RUNNER", runner)
+	for _, kind := range []string{"simplii", "pcfinancial"} {
+		for _, file := range []string{kind + ".js", "harness.js"} {
+			if err := os.WriteFile(filepath.Join(dir, file), []byte("fixture"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var progress string
+		_, err := execScript(Script{
+			Kind: kind, ScriptsDir: dir, SessionFile: "/private/login", LoginURL: "https://bank.invalid",
+			Progress: func(stage string) { progress = stage },
+		}, map[string]string{"password": "sample"})
+		if !errors.Is(err, ErrSessionExpired) {
+			t.Fatalf("%s: got %v, want ErrSessionExpired", kind, err)
+		}
+		if progress != "starting a browser" {
+			t.Errorf("%s: got progress %q", kind, progress)
+		}
+		request, err := os.ReadFile(runner + ".request")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{kind, "sample", "https://bank.invalid", "fixture"} {
+			if !strings.Contains(string(request), want) {
+				t.Errorf("%s: request missing %q", kind, want)
+			}
+		}
+		if strings.Contains(string(request), "/private/login") {
+			t.Error("request contains the host profile path")
+		}
+	}
+	if err := os.WriteFile(runner, []byte("#!/bin/sh\ncat >/dev/null\nprintf '%s' '{\"output\":\"[]\",\"snapshot\":\"fixture HTML\"}'\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	snapshots := filepath.Join(dir, "new", "snapshots")
+	out, err := execScript(Script{Kind: "simplii", ScriptsDir: dir, SnapshotDir: snapshots}, nil)
+	if err != nil || string(out) != "[]" {
+		t.Fatalf("VM snapshot run: got %q, %v", out, err)
+	}
+	for name, want := range map[string]string{"simplii.html": "fixture HTML", ".gitignore": "*\n!.gitignore\n"} {
+		got, err := os.ReadFile(filepath.Join(snapshots, name))
+		if err != nil || string(got) != want {
+			t.Errorf("%s: got %q, %v", name, got, err)
+		}
+	}
+}
+
 func TestSupportsScript(t *testing.T) {
 	dir := writeScriptsDir(t, "fake", "other")
 	for _, kind := range []string{"fake", "other"} {
